@@ -6,6 +6,12 @@
 
 Blueline turns Hermes Desktop into a sheet of comic manuscript paper. **Paper** uses a pale grid and cobalt ink. **Ink** is its dark counterpart. Pick a model beside the composer and watch the companion react as a reply arrives.
 
+## Startup animation
+
+When Hermes Desktop opens, the manga companion wakes up in the center of the window. Once connected, she smiles, a welcome message appears, and the animation fades into your chat. Choose the full or short opening in Blueline settings, or turn it off.
+
+![Full Hermes window showing the companion waking up and the chat coming into view](docs/media/startup.gif)
+
 ## A conversation in Paper
 
 ![A live chat about camera composition with the companion beside it](docs/media/paper-chat.jpg)
@@ -21,7 +27,13 @@ In this photography conversation, the question sits in an outlined speech bubble
 
 <img src="docs/media/context.png" width="304" alt="Live context breakdown by tool definitions, system prompt, subagents, messages and memory">
 
-Expand the context card to see what consumes the window and how much space remains. Use `/compact` when you want to compress the current conversation. The input and output waveforms follow typing and replies. The sidebar shows quotas, balances and reset times from connected services when available.
+Expand the context card to see what consumes the window and how much space remains. Use `/compact` when you want to compress the current conversation. The input and output waveforms follow typing and replies.
+
+### How much subscription quota is left?
+
+Expand the companion panel on the right and select an account at the bottom of the quota card. The card shows remaining quota, the next reset time or an API balance, depending on what the service reports. Use the refresh button in the top-right corner to check again.
+
+<img src="docs/media/subscription-quota.png" width="304" alt="Live quota card showing 72% of the weekly Grok allowance remaining, with tabs for Codex and other accounts. Monetary balances are masked.">
 
 ## Install
 
