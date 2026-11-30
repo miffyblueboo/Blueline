@@ -1,17 +1,27 @@
 # Blueline
 
-[简体中文](README.md) · [日本語](README.ja.md)
+[简体中文](README.md) · [日本語](README.ja.md) · [Download the release](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
 
-Blueline gives Hermes Desktop a comic-paper theme and an animated chat companion. Use Paper for a light cobalt grid or Ink for a dark workspace.
+![Blueline in Paper, with the model deck and illustrated companion](docs/media/blueline-cover.jpg)
 
-![Blueline character artwork](src/assets/hero/hero.webp)
+Blueline turns Hermes Desktop into a sheet of comic manuscript paper. **Paper** uses a pale grid and cobalt ink. **Ink** is its dark counterpart. Pick a model beside the composer and watch the companion react as a reply arrives.
 
-## In a conversation
+## A conversation in Paper
 
-- Open the control beside the composer's plus button to choose a model and reasoning effort. Save a combination as a cartridge, or compact the current conversation when context runs low.
-- Expand the companion to see file changes, context usage and active tasks when Hermes provides them. The avatar reacts as the agent thinks, replies or waits.
-- The input waveform responds to typing. The output scope follows the reply. The status bar and companion panel show available account quotas, balances and reset times.
-- Adjust reading width, companion placement, opening animation and motion in Blueline settings. The plugin respects reduced motion and includes English, Chinese and Japanese translations.
+![A live chat about camera composition with the companion beside it](docs/media/paper-chat.jpg)
+
+In this photography conversation, the question sits in an outlined speech bubble and the reply follows the grid. Adjust the reading width, companion placement and motion in settings.
+
+| Model & Thinking Deck | Chat companion |
+| --- | --- |
+| ![Opening and closing the model deck beside the composer](docs/media/model-deck.gif) | ![The companion blinking and changing expression during a reply](docs/media/companion.gif) |
+| Open the button beside the plus sign to pick a model and reasoning effort. Save the pair as a cartridge to recall it in one click. | Expand the avatar to see its state. The sidebar also shows file changes, context usage and active tasks when Hermes provides them. |
+
+### Where did the context go?
+
+<img src="docs/media/context.png" width="304" alt="Live context breakdown by tool definitions, system prompt, subagents, messages and memory">
+
+Expand the context card to see what consumes the window and how much space remains. Use `/compact` when you want to compress the current conversation. The input and output waveforms follow typing and replies. The sidebar shows quotas, balances and reset times from connected services when available.
 
 ## Install
 
