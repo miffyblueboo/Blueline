@@ -1,0 +1,87 @@
+name: blueline-ink
+description: "Blueline Ink for dark terminals."
+
+colors:
+  banner_border: "#65646A"
+  banner_title: "#6E8FF0"
+  banner_accent: "#6E8FF0"
+  banner_dim: "#A09B90"
+  banner_text: "#ECE9E2"
+  ui_accent: "#6E8FF0"
+  ui_label: "#6E8FF0"
+  ui_ok: "#8BB99B"
+  ui_error: "#F0716A"
+  ui_warn: "#D0AC72"
+  prompt: "#ECE9E2"
+  input_rule: "#65646A"
+  response_border: "#6E8FF0"
+  session_label: "#6E8FF0"
+  session_border: "#65646A"
+  status_bar_bg: "#111214"
+  status_bar_text: "#ECE9E2"
+  status_bar_strong: "#6E8FF0"
+  status_bar_dim: "#A09B90"
+  status_bar_good: "#8BB99B"
+  status_bar_warn: "#D0AC72"
+  status_bar_bad: "#F0716A"
+  status_bar_critical: "#F0716A"
+  voice_status_bg: "#1D1E22"
+  selection_bg: "#27374F"
+  completion_menu_bg: "#1D1E22"
+  completion_menu_current_bg: "#27374F"
+  completion_menu_meta_bg: "#1D1E22"
+  completion_menu_meta_current_bg: "#27374F"
+
+branding:
+  agent_name: "Hermes Agent"
+  response_label: " ☤ Hermes "
+  prompt_symbol: "✦"
+  welcome: "The paper is ready for your next line."
+  goodbye: "The ink can rest now."
+  help_header: "Available commands"
+
+spinner:
+  waiting_faces: ["(✦)", "(☤)"]
+  thinking_faces: ["(✦)", "(☤)"]
+  wings: [["⟪✦", "✦⟫"]]
+  thinking_verbs:
+    - "tracing the waveform"
+    - "inking the lines"
+    - "solving ∇·u"
+    - "sketching in blue pencil"
+    - "sharpening the nib"
+    - "aligning the grid"
+    - "marking the margin"
+    - "plotting the curve"
+    - "measuring the pulse"
+    - "ruling the panel"
+    - "laying down halftones"
+    - "turning the page"
+
+tool_prefix: "┊"
+
+banner_logo: |2
+   _  _  ____  ___   _  _  ____  ____       _     ___  ____  _  _  ____
+  | || ||  __|| _ ) | \/ ||  __|/ ___|     /_\   / __||  __|| \| ||_  _|
+  | .. || _|  |  /  | |/| || _|  \___ \    / _ \ | (_ || _|  |.\  |  ||
+  |_||_||____||_|_\ |_| |_||____||____/    |_|_|  \___||____||_|\_|  ||
+
+banner_hero: |
+  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣀⡤⢤⣤⣤⣤⣤⣤⡤⣀
+  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⣠⣶⣿⡿⠾⠛⠛⠉⠉⠛⠛⠻⢾⣿⣶⣄
+  ⠀⠀⠀⠀⠀⠀⠀⣠⣾⣿⡟⠋⠀⣀⣠⣤⣤⣤⣤⣄⣀⠀⠉⠻⣿⣷⣄
+  ⠀⠀⠀⠀⠀⠀⡔⠹⢿⢏⣠⣶⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⡀⠘⢿⠋⢣
+  ⠀⠀⠀⠀⠀⣸⣁⣠⡾⠺⡿⢿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⣿⠿⣦⡈⣿⣿⣧
+  ⠀⠀⠀⠀⠰⣻⣿⣿⣤⣴⣤⣴⣿⣤⣴⣿⣿⣿⣿⣦⣷⣤⣱⣴⣿⡗⠈⢻⣿⡆
+  ⠀⠀⠀⠀⣷⣿⣿⣿⣿⣿⣿⠿⣿⣿⣿⣿⢻⣿⡏⣿⣿⣿⣿⣿⣿⣿⡤⣼⣿⣷
+  ⠀⠀⠀⠘⣿⣿⣿⣿⣿⣿⣿⢀⣿⣹⣿⣿⠸⣿⡇⠘⣿⣏⣻⣿⣿⣿⣿⣿⣿⣿⡄
+  ⠀⠀⠀⠀⢻⣿⣿⣿⣿⢟⠻⣉⣉⡋⠉⠛⠂⠉⠓⠉⢈⣙⣋⠙⠿⣿⣿⣿⣿⣿⡇
+  ⠀⠀⠀⠀⢸⣿⣿⡿⢻⡀⠾⢻⣏⣻⠃⠀⠀⠀⠀⠀⣿⣙⡏⠳⠀⡼⠛⢿⣿⣿⣧
+  ⠀⠀⠀⠀⣾⣿⣿⡇⠀⢧⠀⠀⠫⠙⠀⠀⠀⠀⠀⠀⠐⠙⠁⠀⠀⠃⠀⣼⣿⣿⣿⡀
+  ⠀⠀⠀⠰⣿⣿⣿⣿⣄⠘⠄⠀⠀⠀⠀⠀⠀⡄⠀⠀⠀⠀⠀⠀⠘⢀⣴⣿⣿⣿⣿⣇
+  ⠀⠀⠀⣃⣸⣿⣿⣿⣿⣷⣶⡀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⣰⣿⣿⣿⣿⣿⣿⣿⠉⣆
+  ⠀⠀⣸⣿⣿⠘⡿⣿⣿⣿⣿⣿⣦⡀⠀⠀⠀⠀⠀⠀⠀⣀⣴⣿⣿⣿⣿⣿⣿⣟⣸⣷⣿
+  ⠀⠀⣿⣿⣿⣿⣧⣹⣿⣿⣿⣿⣿⣿⡖⠤⣀⠀⣀⠴⢺⣿⣿⣿⣿⣿⣿⣩⣼⣿⣿⣿⡿
+  ⠀⠀⠙⢿⡟⣿⣿⣿⣿⣿⣿⣿⣿⣿⠃⠀⠀⠉⠀⠀⠈⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠃
+  ⠀⠀⠀⠀⠙⠊⠻⢿⡿⢿⣿⠿⠟⠋⠀⠀⠀⠀⠀⠀⠀⠙⠻⣿⣿⣿⣿⡿⠿⠟⠋
+  ⠀⠀⠀⣀⠀⢤⣤⣴⣶⣿⣷⡄⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⢀⣼⣿⣶⣦⣤⣤⣀

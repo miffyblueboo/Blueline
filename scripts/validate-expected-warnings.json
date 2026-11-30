@@ -1,0 +1,3 @@
+[
+  "desktop surface review (catalog rule 8: SDK surface only): app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N); app markup selector (desktop/plugin.js:N). Use ctx.files / ctx.os / host.request and SDK slots, or open an issue for the hook you need."
+]

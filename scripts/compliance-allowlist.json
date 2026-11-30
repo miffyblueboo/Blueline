@@ -1,0 +1,12 @@
+[
+  "[data-slot='aui_user-message-root']",
+  "[data-slot='aui_user-message-root']::before",
+  "[data-slot='aui_user-message-root']::after",
+  "[data-slot='aui_user-bubble-actions']",
+  "[data-slot='composer-surface']",
+  "[data-slot='aui_assistant-message-content']::before",
+  "[data-glass-raised]",
+  "[data-glass-opaque]",
+  "[data-contrib-shell]",
+  "[data-slot='sidebar-wrapper']"
+]

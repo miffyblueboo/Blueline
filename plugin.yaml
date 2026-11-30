@@ -1,0 +1,31 @@
+name: blueline
+version: 1.0.0-beta.1
+description: >-
+  A cobalt-blue comic-paper theme, companion UI for Hermes Desktop, and two
+  matching CLI skins. Disclosure — the desktop UI uses only the Hermes plugin
+  SDK, does not inject into the host DOM, uses only ctx.storage for persistence,
+  and inlines artwork and fonts. The optional Python backend registers one
+  read-only RPC (`plugin.blueline.quota`) using only Hermes public plugin APIs
+  (`agent.account_usage`, `agent.secret_scope`, `hermes_cli.config`) without
+  reading subscription OAuth tokens, impersonating vendor clients, or reading
+  third-party credential stores. When present on the same machine, it performs
+  read-only local Magpie quota lookups (`~/.config/magpie/gateway.json`,
+  `~/.config/magpie/quotas.json`, loopback `http://127.0.0.1:<port>/v1/magpie/quotas`,
+  no credentials); for API keys already configured in Hermes, it may send
+  read-only balance GET requests (no redirects) to official DeepSeek, Moonshot,
+  and SiliconFlow endpoints. Includes two optional CLI skin files copied manually.
+author: Blueline contributors
+kind: standalone
+requires_hermes: ">=0.23.5"
+provides_tools: []
+provides_hooks: []
+provides_middleware: []
+requires_env: []
+config_schema:
+  deepseek_api_key: {type: secret, env: DEEPSEEK_API_KEY, label: "DeepSeek API key", description: "Used to query this provider’s balance. Shared with the Hermes provider."}
+  moonshot_api_key: {type: secret, env: MOONSHOT_API_KEY, label: "Moonshot API key", description: "Used to query this provider’s balance. Shared with the Hermes provider."}
+  siliconflow_api_key: {type: secret, env: SILICONFLOW_API_KEY, label: "SiliconFlow API key", description: "Used to query this provider’s balance. Shared with the Hermes provider."}
+  openai_api_key: {type: secret, env: OPENAI_API_KEY, label: "OpenAI API key", description: "Used to show whether this provider is configured. Shared with the Hermes provider."}
+  anthropic_api_key: {type: secret, env: ANTHROPIC_API_KEY, label: "Anthropic API key", description: "Used to show whether this provider is configured. Shared with the Hermes provider."}
+  xai_api_key: {type: secret, env: XAI_API_KEY, label: "xAI API key", description: "Used to show whether this provider is configured. Shared with the Hermes provider."}
+  gemini_api_key: {type: secret, env: GEMINI_API_KEY, label: "Gemini API key", description: "Used to show whether this provider is configured. Shared with the Hermes provider."}

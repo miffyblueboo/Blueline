@@ -1,0 +1,19 @@
+{
+  "placeholder": true,
+  "panel": {
+    "width": 640,
+    "height": 705,
+    "patches": {}
+  },
+  "avatar": {
+    "width": 96,
+    "height": 96,
+    "crop": {
+      "left": 9,
+      "top": 0,
+      "width": 438,
+      "height": 438
+    },
+    "patches": {}
+  }
+}
