@@ -1,6 +1,6 @@
 # Blueline · 蓝线
 
-[English](README.en.md) · [日本語](README.ja.md) · [下载安装包](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
+[English](README.en.md) · [下载安装包](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
 
 ![Blueline 的 Paper 主题，模型掌机与漫画会话伙伴实拍](docs/media/blueline-cover.jpg)
 

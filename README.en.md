@@ -1,6 +1,6 @@
 # Blueline
 
-[简体中文](README.md) · [日本語](README.ja.md) · [Download the release](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
+[简体中文](README.md) · [Download the release](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
 
 ![Blueline in Paper, with the model deck and illustrated companion](docs/media/blueline-cover.jpg)
 
