@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [下载安装包](https://github.com/miffyblueboo/Blueline/releases/tag/v1.0.0-beta.1)
 
-![Blueline 的 Paper 主题，模型掌机与漫画会话伙伴实拍](docs/media/blueline-cover.jpg)
+![Blueline 的 Paper 主题，模型掌机与漫画会话伙伴实拍](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/blueline-cover.jpg)
 
 Blueline 给 Hermes Desktop 换上一张漫画原稿纸。浅色的 **Paper** 有细方格和钴蓝线条，深色的 **Ink** 适合夜间使用。输入框旁可以切换模型，右侧的伙伴会随着思考和回复改变表情。
 
@@ -10,22 +10,26 @@ Blueline 给 Hermes Desktop 换上一张漫画原稿纸。浅色的 **Paper** �
 
 打开 Hermes Desktop，漫画伙伴会在窗口中央醒来。连接就绪时，她会微笑着说「欢迎回来！」，随后画面淡入聊天窗口。在 Blueline 设置的「开场」里可以选择完整版、短版或关闭。
 
-![Hermes 全窗口实录，从漫画伙伴醒来到进入聊天界面](docs/media/startup.gif)
+![Hermes 全窗口实录，从漫画伙伴醒来到进入聊天界面](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/startup.gif)
 
 ## 一段对话里的蓝线
 
-![Paper 主题实机截图：询问相机散步的取景建议，右侧伙伴陪伴回复](docs/media/paper-chat.jpg)
+![Paper 主题实机截图：询问相机散步的取景建议，右侧伙伴陪伴回复](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/paper-chat.jpg)
 
 这张图来自一段真实的摄影演示对话。提问放在描边气泡里，回答沿网格排列。阅读栏宽度、伙伴位置和动效强度都可以在设置里调整。
 
 | 模型与思考掌机 | 会话伙伴 |
 | --- | --- |
-| ![从输入框打开模型掌机，再收起面板的实机动图](docs/media/model-deck.gif) | ![伙伴在回复时睁眼、眨眼和变换表情的实机动图](docs/media/companion.gif) |
+| ![从输入框打开模型掌机，再收起面板的实机动图](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/model-deck.gif) | ![伙伴在回复时睁眼、眨眼和变换表情的实机动图](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/companion.gif) |
 | 点输入框加号旁的按钮，选择模型和推理强度。把常用组合存成「卡带」，下次点一下就能调用。 | 展开头像可以看到伙伴的状态。当前会话有数据时，侧栏还会列出文件变化、上下文用量和运行中的任务。 |
+
+### 执行记录里的动作图标
+
+查找文件时放大镜轻扫，读文件时稿纸上的标记逐行下移，看图时相片闪出四芒星，改文件时铅笔轻划，跑命令时小终端闪动光标。完成后图标停在记录旁边。此功能需要带有 [工具行图标扩展点](integrations/hermes-desktop/tool-row-icons.patch) 的 Hermes Desktop；官方 v0.23.5 使用原生图标。
 
 ### 上下文花在哪里？
 
-<img src="docs/media/context.png" width="304" alt="上下文卡片，按工具定义、系统提示、子智能体、对话消息和记忆展示用量">
+<img src="https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/context.png" width="304" alt="上下文卡片，按工具定义、系统提示、子智能体、对话消息和记忆展示用量">
 
 工具定义和系统提示也会占用上下文。展开卡片就能看清各项用量和剩余空间，需要时可以点 `/compact` 压缩当前会话。输入波形反映打字活动，输出示波器跟随回复。
 
@@ -33,7 +37,7 @@ Blueline 给 Hermes Desktop 换上一张漫画原稿纸。浅色的 **Paper** �
 
 展开右侧伙伴面板，在「订阅额度」卡片底部点选已连接的账户，就能查看它的剩余额度和下次重置时间。支持余额查询的服务还会显示余额。点卡片右上角的刷新按钮，可以重新查询。
 
-<img src="docs/media/subscription-quota.png" width="304" alt="订阅额度卡片实拍，Grok 周额度剩余 72%，下方可切换到 Codex 等账户；余额已遮盖">
+<img src="https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/subscription-quota.png" width="304" alt="订阅额度卡片实拍，Grok 周额度剩余 72%，下方可切换到 Codex 等账户；余额已遮盖">
 
 ## 安装
 

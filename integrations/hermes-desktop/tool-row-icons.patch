@@ -1,0 +1,226 @@
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+index 82d86196e1..ff955ed650 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+@@ -81,6 +81,7 @@ import {
+   type ToolStatus,
+   type ToolTitleAction
+ } from './fallback-model'
++import { ToolRowIcon } from './row-icon'
+ import { isToolCallPart, summarizeToolRun } from './run-summary'
+ import { ToolRunTicker } from './run-ticker'
+ 
+@@ -232,6 +233,7 @@ function ToolGlyph({
+   filePath,
+   icon,
+   legendary,
++  name,
+   status
+ }: {
+   copy: ToolStatusCopy
+@@ -239,6 +241,7 @@ function ToolGlyph({
+   icon?: string
+   /** Landed memory write — keep the brain glyph, tint it gold→purple. */
+   legendary?: boolean
++  name: string
+   status?: ToolStatus
+ }) {
+   const node = status ? (
+@@ -253,9 +256,12 @@ function ToolGlyph({
+     />
+   ) : null
+ 
+-  return node ? (
++  const fallback = node ? (
+     <span className={cn(TOOL_HEADER_GLYPH_WRAP_CLASS, legendary && 'tool-memory-legendary-glyph')}>{node}</span>
+   ) : null
++
++  if (status && status !== 'running') return fallback
++  return <ToolRowIcon name={name} running={status === 'running'} runningLabel={copy.statusRunning}>{fallback}</ToolRowIcon>
+ }
+ 
+ // Which status (if any) should pre-empt the tool's icon in the leading
+@@ -647,6 +653,7 @@ function ToolEntry({ part }: ToolEntryProps) {
+               filePath={isFileEdit ? view.subtitle : undefined}
+               icon={view.icon}
+               legendary={memoryLegendary}
++              name={part.innerToolName || part.toolName}
+               status={leadingStatus(isPending, view.status)}
+             />
+             <ToolTitle
+@@ -876,6 +883,8 @@ export function splitRunItems(toolNames: readonly string[]): RunItem[] {
+ // files, ran 5 commands". Live, it narrates in the present tense above the
+ // ticker by default; its toggle can reveal the activity before it settles.
+ function ToolRunHeader({
++  iconName,
++  iconRunning,
+   completedAt,
+   live,
+   onToggle,
+@@ -883,6 +892,8 @@ function ToolRunHeader({
+   startedAt,
+   summary
+ }: {
++  iconName?: string
++  iconRunning: boolean
+   completedAt?: number
+   live: boolean
+   onToggle?: () => void
+@@ -897,6 +908,7 @@ function ToolRunHeader({
+         open={open}
+         trailing={<TimelineTimestamp completedAt={completedAt} timestamp={startedAt} />}
+       >
++        {iconName && <ToolRowIcon name={iconName} running={iconRunning} />}
+         <FadeText className={cn(SCAFFOLD_LABEL_CLASS, 'truncate')}>
+           {live ? <span className="shimmer">{summary}</span> : summary}
+         </FadeText>
+@@ -906,6 +918,8 @@ function ToolRunHeader({
+ }
+ 
+ interface ToolRunState {
++  iconName?: string
++  iconRunning: boolean
+   approvalActivity: boolean
+   completedAt?: number
+   count: number
+@@ -959,11 +973,17 @@ function useToolRun(startIndex: number, endIndex: number): ToolRunState {
+           tool.args === previous.args &&
+           tool.result === previous.result &&
+           tool.toolName === previous.toolName &&
++          tool.innerToolName === previous.innerToolName &&
++          tool.interrupted === previous.interrupted &&
+           tool.isError === previous.isError
+         )
+       })
+ 
+     if (cache.current?.signature !== signature || !sameInputs) {
++      const pending = live ? timelineTools.findLast(tool =>
++        tool.result === undefined && tool.completedAt === undefined && !tool.interrupted && !tool.isError
++      ) : undefined
++      const shown = pending ?? timelineTools.at(-1)
+       cache.current = {
+         signature,
+         tools: timelineTools,
+@@ -977,6 +997,8 @@ function useToolRun(startIndex: number, endIndex: number): ToolRunState {
+                   : Math.max(latest, tool.completedAt),
+             undefined
+           ),
++          iconName: shown?.innerToolName || shown?.toolName,
++          iconRunning: Boolean(pending),
+           count: tools.length,
+           approvalActivity: tools.length > 0 && tools.every(isApprovalActivity),
+           entryIds: tools.map(tool => toolEntryDisclosureId(state.message.id, tool)),
+@@ -1021,7 +1043,7 @@ const ToolRun: FC<PropsWithChildren<{ endIndex: number; startIndex: number }>> =
+ }) => {
+   const messageRunning = useAuiState(selectMessageRunning)
+ 
+-  const { completedAt, count, entryIds, key, live, startedAt, summary, approvalActivity } = useToolRun(
++  const { completedAt, count, entryIds, key, live, startedAt, summary, approvalActivity, iconName, iconRunning } = useToolRun(
+     startIndex,
+     endIndex
+   )
+@@ -1058,6 +1080,8 @@ const ToolRun: FC<PropsWithChildren<{ endIndex: number; startIndex: number }>> =
+       >
+         {count > 1 && !representedByApproval && (
+           <ToolRunHeader
++            iconName={iconName}
++            iconRunning={iconRunning}
+             completedAt={completedAt}
+             live={live}
+             onToggle={() => setToolDisclosureOpen(disclosureId, !expanded)}
+diff --git a/apps/desktop/src/components/assistant-ui/tool/row-icon.tsx b/apps/desktop/src/components/assistant-ui/tool/row-icon.tsx
+new file mode 100644
+index 0000000000..e67b855e0a
+--- /dev/null
++++ b/apps/desktop/src/components/assistant-ui/tool/row-icon.tsx
+@@ -0,0 +1,25 @@
++import type { ReactNode } from 'react'
++
++import { ErrorBoundary } from '@/components/error-boundary'
++import { useContributions } from '@/contrib'
++import { TOOL_ROW_ICON_AREA, type ToolRowIconContribution } from '@/lib/tool-row-icon'
++
++export function ToolRowIcon({ name, running, runningLabel, children }: { name: string; running: boolean; runningLabel?: string; children?: ReactNode }) {
++  const contributions = useContributions(TOOL_ROW_ICON_AREA)
++  for (const contribution of contributions) {
++    const icons = (contribution.data as ToolRowIconContribution | undefined)?.icons
++    if (!icons || !Object.hasOwn(icons, name)) continue
++    const Icon = icons[name]
++    if (typeof Icon !== 'function') continue
++
++    return (
++      <ErrorBoundary fallback={() => children ?? null} key={contribution.id + ':' + name} label={contribution.id}>
++        {running && runningLabel && <span className="sr-only">{runningLabel}</span>}
++        <span aria-hidden="true" className="pointer-events-none inline-grid size-4 shrink-0 place-items-center" inert>
++          <Icon running={running} />
++        </span>
++      </ErrorBoundary>
++    )
++  }
++  return children ?? null
++}
+diff --git a/apps/desktop/src/components/assistant-ui/tool/tool-group.test.tsx b/apps/desktop/src/components/assistant-ui/tool/tool-group.test.tsx
+index 162db8862f..f7f60030a1 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/tool-group.test.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/tool-group.test.tsx
+@@ -2,6 +2,8 @@ import { type ThreadMessage } from '@assistant-ui/react'
+ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+ import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
+ 
++import { registry } from '@/contrib/registry'
++import { TOOL_ROW_ICON_AREA } from '@/lib/tool-row-icon'
+ import { $displayTimestamps } from '@/store/display-timestamps'
+ import { clearAllPrompts, setApprovalRequest } from '@/store/prompts'
+ import { $activeSessionId } from '@/store/session'
+@@ -369,6 +371,28 @@ afterEach(() => {
+   clearDismissedToolRows()
+ })
+ 
++it('renders registered tool glyphs on live, historical and collapsed rows', async () => {
++  const dispose = registry.register({
++    area: TOOL_ROW_ICON_AREA,
++    id: 'test-tool-icons',
++    source: 'test',
++    data: { icons: { terminal: ({ running }: { running: boolean }) => <i data-testid={running ? 'live-icon' : 'past-icon'} /> } }
++  })
++  try {
++    const { container, rerender } = render(<GroupHarness message={groupedPendingMessage()} />)
++    await waitFor(() => expect(container.querySelector('[data-tool-summary] [data-testid="live-icon"]')).not.toBeNull())
++    expect(container.querySelector('[data-tool-ticker] [data-testid="live-icon"]')).not.toBeNull()
++    rerender(<GroupHarness message={settledRunMessage()} />)
++    expect(await screen.findByTestId('past-icon')).toBeTruthy()
++    expect(screen.queryByTestId('live-icon')).toBeNull()
++    fireEvent.click(await screen.findByText('Explored wiring.tsx, ran 1 command'))
++    await waitFor(() => expect(container.querySelector('[data-tool-row] [data-testid="past-icon"]')).not.toBeNull())
++    expect(container.querySelector('[data-tool-summary] [data-testid="past-icon"]')).not.toBeNull()
++  } finally {
++    dispose()
++  }
++})
++
+ describe('settled tool run', () => {
+   it('collapses to a summary line naming the work', async () => {
+     const { container } = render(<GroupHarness message={settledRunMessage()} />)
+diff --git a/apps/desktop/src/lib/tool-row-icon.ts b/apps/desktop/src/lib/tool-row-icon.ts
+new file mode 100644
+index 0000000000..f4d7c68927
+--- /dev/null
++++ b/apps/desktop/src/lib/tool-row-icon.ts
+@@ -0,0 +1,7 @@
++import type { ComponentType } from 'react'
++
++/** Icons beside transcript tool calls. The host keeps warnings, errors and disclosure behaviour. */
++export const TOOL_ROW_ICON_AREA = 'transcript.toolRowIcon'
++export interface ToolRowIconContribution {
++  icons: Readonly<Record<string, ComponentType<{ running: boolean }>>>
++}
+diff --git a/apps/desktop/src/sdk/areas.ts b/apps/desktop/src/sdk/areas.ts
+index cb7a132178..f8f0cda2a2 100644
+--- a/apps/desktop/src/sdk/areas.ts
++++ b/apps/desktop/src/sdk/areas.ts
+@@ -39,3 +39,5 @@ export {
+   type ToolMediaRendererContribution,
+   type ToolMediaRendererProps
+ } from '@/lib/tool-media-renderers'
++
++export { TOOL_ROW_ICON_AREA, type ToolRowIconContribution } from '@/lib/tool-row-icon'

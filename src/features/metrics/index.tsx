@@ -7,9 +7,10 @@ import { PLUGIN_ID } from '../../shared/i18n'
 import { prefersReducedMotion } from '../../shared/motion'
 import { radius } from '../../shared/radius'
 import type { Settings, SettingsValues } from '../../shared/settings'
-import { ContextCard, type PendingDraftPreset } from './card'
+import { ContextCard } from './card'
+import { createDraftSwitch, type DraftSwitch } from './draft-switch'
 import { emptyReading, type Reading } from './model'
-import { normalizeCatalog, type NormalizedCatalog } from './presets'
+import { type NormalizedCatalog } from './presets'
 import { metricsCSS } from './style'
 import { trackReading } from './tracker'
 import { createTtftHistory } from './ttft-history'
@@ -76,42 +77,19 @@ function createTelemetry(ctx: PluginContext): Telemetry {
   return { reading, rates, retain }
 }
 
-function Metrics({ ctx, values, telemetry }: { ctx: PluginContext; values: SettingsValues; telemetry: Telemetry }) {
+function Metrics({ ctx, values, telemetry, drafts }: { ctx: PluginContext; values: SettingsValues; telemetry: Telemetry; drafts: DraftSwitch }) {
   const t = usePluginI18n(PLUGIN_ID)
   const titleId = useId()
   const focusedId = useValue(host.state.focusedSessionId)
   const owner = useValue(host.state.focusedSessionOwner)
-  const gateway = useValue(host.state.gateway)
+  const connection = useValue(host.state.connectionId)
+  const profile = useValue(host.state.profile)
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
-  const [pendingDraft, setPendingDraft] = useState<PendingDraftPreset | null>(null)
-  const [cachedCatalog, setCachedCatalog] = useState<NormalizedCatalog>(() => normalizeCatalog(null))
+  const scope = JSON.stringify([owner?.connectionId ?? connection, owner?.profile ?? profile, focusedId])
+  const [cache, setCache] = useState<{ scope: string; catalog: NormalizedCatalog } | null>(null)
   const duration = prefersReducedMotion() ? 0 : values.motion === 'reduced' ? 80 : 160
 
   useEffect(telemetry.retain, [telemetry])
-
-  // If the user picked a cartridge on a blank draft tab, apply its reasoning effort once the new session materializes.
-  useEffect(() => {
-    if (!pendingDraft || !focusedId || gateway !== 'open') return
-    const conn = owner?.connectionId ?? host.state.connectionId.get()
-    const prof = owner?.profile ?? host.state.profile.get()
-    if (!conn || conn !== pendingDraft.connectionId || prof !== pendingDraft.profile) return
-    const draft = pendingDraft
-    setPendingDraft(null)
-    void (async () => {
-      try {
-        const routes = typeof host.profileRoutes === 'function' ? await host.profileRoutes() : []
-        const route = routes.find(r => r.connectionId === draft.connectionId && r.profile === draft.profile) ?? routes[0]
-        const params = { key: 'reasoning', session_id: focusedId, profile: draft.profile, value: draft.effort, scope: 'session' }
-        if (route && typeof host.requestProfile === 'function') {
-          await host.requestProfile(route, 'config.set', params)
-        } else {
-          await host.request('config.set', params)
-        }
-      } catch {
-        // Best-effort draft sync; live console can still adjust anytime.
-      }
-    })()
-  }, [pendingDraft, focusedId, owner, gateway])
 
   useEffect(() => {
     if (phase !== 'closing') return
@@ -158,28 +136,29 @@ function Metrics({ ctx, values, telemetry }: { ctx: PluginContext; values: Setti
           }
         }}>
         <ContextCard
+          key={scope}
           ctx={ctx}
           settings={values}
           titleId={titleId}
-          initialCatalog={cachedCatalog}
-          onCatalogLoaded={setCachedCatalog}
-          pendingDraft={pendingDraft}
-          onDraftPreset={setPendingDraft}
+          initialCatalog={cache?.scope === scope ? cache.catalog : undefined}
+          onCatalogLoaded={catalog => setCache({ scope, catalog })}
+          drafts={drafts}
         />
       </PopoverContent>}
     </Popover>
   </div>
 }
 
-function MetricsSlot({ ctx, settings, telemetry }: { ctx: PluginContext; settings: Settings; telemetry: Telemetry }) {
+function MetricsSlot({ ctx, settings, telemetry, drafts }: { ctx: PluginContext; settings: Settings; telemetry: Telemetry; drafts: DraftSwitch }) {
   const values = useValue(settings.state)
-  return values['metrics.enabled'] ? <Metrics ctx={ctx} values={values} telemetry={telemetry} /> : null
+  return values['metrics.enabled'] ? <Metrics ctx={ctx} values={values} telemetry={telemetry} drafts={drafts} /> : null
 }
 
 export function registerMetrics(ctx: PluginContext, { settings }: { settings: Settings }) {
   const telemetry = createTelemetry(ctx)
+  const drafts = createDraftSwitch(ctx)
   ctx.register({
     id: 'metrics', area: COMPOSER_AREAS.leading,
-    render: () => <MetricsSlot ctx={ctx} settings={settings} telemetry={telemetry} />,
+    render: () => <MetricsSlot ctx={ctx} settings={settings} telemetry={telemetry} drafts={drafts} />,
   })
 }

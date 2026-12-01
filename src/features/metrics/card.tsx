@@ -11,25 +11,15 @@ import {
 } from '../effort/model'
 import {
   addPreset, loadPresets, matchesPreset, normalizeCatalog,
-  removePreset, savePresets, shortProviderLabel,
+  providerForModel, removePreset, savePresets, shortProviderLabel,
   type ModelPreset, type NormalizedCatalog, type RawModelOptions,
 } from './presets'
 
-export type PendingDraftPreset = {
-  connectionId: string
-  profile: string
-  model: string
-  provider: string
-  effort: Level
-}
+import { applyPick } from './switch'
+import type { DraftSwitch } from './draft-switch'
 
-type ModelSwitchResult = {
-  ok?: boolean
-  deferred?: boolean
-  confirm_required?: boolean
-  confirm_message?: string
-  model?: string
-}
+// One chat can remount its popover while a gateway reply is still in flight.
+const latestSwitch = new Map<string, symbol>()
 
 const shortStops = ['Off', 'Min', 'Low', 'Med', 'High', 'Max'] as const
 
@@ -156,19 +146,20 @@ function PocketSlider({
 }
 
 export function ContextCard({
-  ctx, settings, titleId, initialCatalog, onCatalogLoaded, pendingDraft, onDraftPreset,
+  ctx, settings, titleId, initialCatalog, onCatalogLoaded, drafts,
 }: {
   ctx: PluginContext
   settings: SettingsValues
   titleId: string
   initialCatalog?: NormalizedCatalog
   onCatalogLoaded?: (catalog: NormalizedCatalog) => void
-  pendingDraft: PendingDraftPreset | null
-  onDraftPreset: (draft: PendingDraftPreset | null) => void
+  drafts: DraftSwitch
 }) {
   const t = usePluginI18n(PLUGIN_ID)
-  const hostModel = useValue(host.state.model)
+  const primaryModel = useValue(host.state.model)
+  const primaryId = useValue(host.state.activeSessionId)
   const sessionId = useValue(host.state.focusedSessionId)
+  const hostModel = primaryId === sessionId ? primaryModel : ''
   const owner = useValue(host.state.focusedSessionOwner)
   const connectionId = useValue(host.state.connectionId)
   const profile = useValue(host.state.profile) || 'default'
@@ -178,11 +169,12 @@ export function ContextCard({
   const activeProfile = owner?.profile ?? profile
   const liveBound = Boolean(sessionId && activeConn && gateway === 'open')
 
+  const draft = useValue(drafts.state)
+  const draftHere = draft && draft.connectionId === activeConn && draft.profile === activeProfile &&
+    draft.sessionId === sessionId ? draft : null
   const seedCat = initialCatalog ?? normalizeCatalog(null)
-  const seedProv = seedCat.currentProvider
-    || seedCat.choices.find(c => c.model === (hostModel || seedCat.currentModel))?.provider
-    || seedCat.providers[0]?.slug
-    || ''
+  const seedModel = hostModel || seedCat.currentModel
+  const seedProv = providerForModel(seedCat, seedModel)
 
   const [catalog, setCatalog] = useState<NormalizedCatalog>(seedCat)
   const [loadingModels, setLoadingModels] = useState(seedCat.choices.length === 0)
@@ -195,18 +187,25 @@ export function ContextCard({
   const [busySwitch, setBusySwitch] = useState(false)
   const [statusNote, setStatusNote] = useState<string | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<{
-    model: string; provider: string; effort?: Level; message: string
+    model: string; provider: string; effort?: Level; message: string; token?: string
   } | null>(null)
 
   // Effort controller (live session) + draft fallback (new tab before first turn).
   const [liveEffort, setLiveEffort] = useState<EffortState>(emptyEffort)
-  const [draftEffort, setDraftEffort] = useState<Level>(() => pendingDraft?.effort ?? 'high')
+  const [draftEffort, setDraftEffort] = useState<Level>('high')
   const effortCtrl = useRef<ReturnType<typeof createEffortSession> | null>(null)
+  const switchInFlight = useRef(false)
+  const switchBusy = busySwitch || draftHere?.status === 'switching' || liveEffort.saving
   const routeRef = useRef<Promise<PluginProfileRoute | undefined> | null>(null)
+  const selectionRevision = useRef(0)
+  const lastSessionModel = useRef('')
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (hostModel) setSelectedModel(hostModel)
+    if (hostModel) {
+      setSelectedModel(hostModel)
+      setSelectedProvider(providerForModel(catalog, hostModel))
+    }
   }, [hostModel])
 
   useEffect(() => {
@@ -215,19 +214,12 @@ export function ContextCard({
 
   // Resolve target profile route once per connection/profile.
   useEffect(() => {
-    if (gateway !== 'open' || typeof host.profileRoutes !== 'function') {
-      routeRef.current = null
-      return
-    }
-    routeRef.current = host.profileRoutes().then(routes => {
-      if (!Array.isArray(routes) || routes.length === 0) return undefined
-      if (activeConn && activeProfile) {
-        const exact = routes.find(r => r.connectionId === activeConn && r.profile === activeProfile)
-        if (exact) return exact
-      }
-      return routes[0]
-    }).catch(() => undefined)
-  }, [gateway, activeConn, activeProfile])
+    routeRef.current = null
+    if (gateway !== 'open' || (activeConn === connectionId && activeProfile === profile)) return
+    routeRef.current = host.profileRoutes().then(routes =>
+      routes.find(route => route.connectionId === activeConn && route.profile === activeProfile)
+    ).catch(() => undefined)
+  }, [gateway, activeConn, activeProfile, connectionId, profile])
 
   // Fetch authenticated models catalog when popover opens.
   useEffect(() => {
@@ -236,21 +228,17 @@ export function ContextCard({
     if (seedCat.choices.length === 0) setLoadingModels(true)
     const load = async () => {
       try {
-        const route = await routeRef.current
-        const params: Record<string, unknown> = { profile: activeProfile }
-        if (sessionId) params.session_id = sessionId
-        const raw = route && typeof host.requestProfile === 'function'
-          ? await host.requestProfile<RawModelOptions>(route, 'model.options', params)
-          : await host.request<RawModelOptions>('model.options', params)
+        const revision = selectionRevision.current
+        const raw = await requestGateway<RawModelOptions>('model.options', {
+          explicit_only: true, ...(sessionId ? { session_id: sessionId } : { profile: activeProfile }),
+        })
         if (cancelled) return
         const norm = normalizeCatalog(raw)
         setCatalog(norm)
         onCatalogLoaded?.(norm)
-        const curModel = hostModel || norm.currentModel
-        const curProv = norm.currentProvider
-          || norm.choices.find(c => c.model === curModel)?.provider
-          || norm.providers[0]?.slug
-          || ''
+        if (selectionRevision.current !== revision) return
+        const curModel = sessionId ? lastSessionModel.current || norm.currentModel : host.state.model.get() || norm.currentModel
+        const curProv = providerForModel(norm, curModel)
         if (curModel) setSelectedModel(curModel)
         if (curProv) {
           setSelectedProvider(curProv)
@@ -267,7 +255,7 @@ export function ContextCard({
     }
     void load()
     return () => { cancelled = true }
-  }, [ctx.storage, gateway, activeProfile, sessionId, hostModel])
+  }, [ctx.storage, gateway, activeConn, activeProfile, connectionId, profile, sessionId])
 
   // Bind live reasoning effort session when focused on an active session.
   useEffect(() => {
@@ -280,19 +268,26 @@ export function ContextCard({
       sessionId,
       profile: activeProfile,
       request: async (method, params) => {
-        const route = await routeRef.current
-        if (!route || host.state.focusedSessionId.get() !== sessionId || host.state.gateway.get() !== 'open') {
-          return Promise.reject(new Error('Focused session changed'))
-        }
-        return host.requestProfile(route, method, params)
+        if (host.state.focusedSessionId.get() !== sessionId) throw new Error('Focused session changed')
+        return requestGateway(method, params)
       },
       publish: setLiveEffort,
       reportError: error => host.notifyError(error, ctx.i18n.t('effort.error'), { id: 'blueline-effort' }),
     })
     effortCtrl.current = controller
     const belongs = (event: RpcEvent) =>
-      event.session_id === sessionId && !event.replayed && (!event.connectionId || event.connectionId === activeConn)
-    const onInfo = ctx.onEvent('session.info', event => { if (belongs(event)) controller.observe(event.payload) })
+      event.session_id === sessionId && !event.replayed && (!event.connectionId || event.connectionId === activeConn) &&
+      (!event.profile || event.profile === activeProfile)
+    const onInfo = ctx.onEvent('session.info', event => {
+      if (!belongs(event)) return
+      const info = event.payload as { model?: string; provider?: string } | undefined
+      if (info?.model) {
+        lastSessionModel.current = info.model
+        setSelectedModel(info.model)
+        if (info.provider) setSelectedProvider(info.provider)
+      }
+      controller.observe(info)
+    })
     const onTurn = ctx.onEvent('message.start', event => { if (belongs(event)) controller.startTurn() })
     const onDone = ctx.onEvent('message.complete', event => { if (belongs(event)) controller.endTurn() })
     void controller.refresh()
@@ -308,88 +303,74 @@ export function ContextCard({
   const currentEffort: ReportedLevel | null = liveBound ? liveEffort.value : draftEffort
 
   async function requestGateway<T>(method: string, params: Record<string, unknown>): Promise<T> {
-    const route = await routeRef.current
-    if (route && typeof host.requestProfile === 'function') {
-      return host.requestProfile<T>(route, method, params)
+    if (host.state.gateway.get() !== 'open') throw new Error(t('metrics.switchError'))
+    if (activeConn === host.state.connectionId.get() && activeProfile === host.state.profile.get()) {
+      return host.request<T>(method, params)
     }
-    return host.request<T>(method, params)
+    const route = await routeRef.current
+    if (!route || route.connectionId !== activeConn || route.profile !== activeProfile) throw new Error(t('metrics.switchError'))
+    return host.requestProfile<T>(route, method, params)
   }
 
   async function switchModelAndEffort(
     model: string,
     provider: string,
     effort?: Level,
-    confirmExpensive = false,
+    confirmed = false,
+    token?: string,
   ) {
-    if (gateway !== 'open' || busySwitch) return
+    if (switchInFlight.current || switchBusy) return
+    drafts.clear()
+    switchInFlight.current = true
     setBusySwitch(true)
-    setStatusNote(null)
+    selectionRevision.current++
+    setStatusNote(t('metrics.switching'))
     setPendingConfirm(null)
+    const sessionKey = JSON.stringify([activeConn, activeProfile, sessionId])
+    const intent = Symbol()
+    latestSwitch.set(sessionKey, intent)
     try {
-      const sameModel = model === selectedModel && (!provider || provider === selectedProvider)
-      if (!sameModel) {
-        if (liveBound && sessionId) {
-          const val = provider ? `${model} --provider ${provider} --session` : `${model} --session`
-          const res = await requestGateway<ModelSwitchResult>('config.set', {
-            session_id: sessionId,
-            profile: activeProfile,
-            key: 'model',
-            value: val,
-            ...(confirmExpensive ? { confirm_expensive_model: true } : {}),
-          })
-          if (res?.confirm_required) {
-            setPendingConfirm({
-              model, provider, effort,
-              message: res.confirm_message?.trim() || t('metrics.confirmExpensive'),
-            })
-            return
-          }
-          setSelectedModel(model)
-          if (provider) {
-            setSelectedProvider(provider)
-            setFilterProv(provider)
-          }
-          setStatusNote(res?.deferred ? t('metrics.deferred') : t('metrics.switched'))
-        } else {
-          const res = await requestGateway<ModelSwitchResult>('profiles.configure', {
-            name: activeProfile,
-            model,
-            ...(provider ? { provider } : {}),
-            ...(confirmExpensive ? { confirm_expensive_model: true } : {}),
-          })
-          if (res?.confirm_required) {
-            setPendingConfirm({
-              model, provider, effort,
-              message: res.confirm_message?.trim() || t('metrics.confirmExpensive'),
-            })
-            return
-          }
-          setSelectedModel(model)
-          if (provider) {
-            setSelectedProvider(provider)
-            setFilterProv(provider)
-          }
-          setStatusNote(t('metrics.draftSaved'))
-        }
+      if (gateway !== 'open' || host.state.focusedSessionId.get() !== sessionId) throw new Error(t('metrics.switchError'))
+      if (!sessionId) {
+        if (host.state.focusedStoredSessionId.get() || !activeConn) throw new Error(t('metrics.switchError'))
+        drafts.submit(activeConn, activeProfile, { model, provider, effort })
+        return
       }
-
-      if (effort) {
-        if (liveBound && effortCtrl.current) {
-          await effortCtrl.current.commit(effort)
-          if (sameModel) setStatusNote(t('metrics.switched'))
-        } else {
-          setDraftEffort(effort)
-          if (activeConn) {
-            onDraftPreset({ connectionId: activeConn, profile: activeProfile, model, provider, effort })
-          }
-          if (sameModel) setStatusNote(t('metrics.draftSaved'))
-        }
-      } else if (!liveBound && activeConn) {
-        onDraftPreset({ connectionId: activeConn, profile: activeProfile, model, provider, effort: draftEffort })
+      const current = () => {
+        const owner = host.state.focusedSessionOwner.get()
+        return latestSwitch.get(sessionKey) === intent && host.state.focusedSessionId.get() === sessionId &&
+          (owner?.connectionId ?? host.state.connectionId.get()) === activeConn &&
+          (owner?.profile ?? host.state.profile.get() ?? 'default') === activeProfile
       }
+      const scope = { session_id: sessionId, profile: activeProfile }
+      const ambient = activeConn === connectionId && activeProfile === profile
+      const canonical = ambient ? host.getGateway?.()?.sessionWire === 'canonical'
+        : (await requestGateway<{ desktop_protocol?: string }>('session.info', scope)
+          .catch((error: { code?: number }) => {
+            if (error?.code !== -32601) throw error
+            return { desktop_protocol: undefined }
+          })).desktop_protocol === 'hermes-gateway-v1'
+      const result = await applyPick(requestGateway, scope, { model, provider, effort }, canonical, current,
+        confirmed ? { token } : undefined)
+      if (!current()) return
+      if (result.status === 'confirm') {
+        setPendingConfirm({ model, provider, effort, token: result.token, message: result.message || t('metrics.confirmExpensive') })
+        setStatusNote(null)
+        return
+      }
+      if (result.status === 'switched' || result.status === 'effortPending') {
+        setSelectedModel(model)
+        if (provider) { setSelectedProvider(provider); setFilterProv(provider) }
+      }
+      setStatusNote(t('metrics.' + result.status))
+      if (effort && result.status !== 'deferred') void effortCtrl.current?.refresh()
     } catch (error) {
+      if (latestSwitch.get(sessionKey) !== intent || host.state.focusedSessionId.get() !== sessionId) return
+      setStatusNote(t('metrics.switchError'))
       host.notifyError(error, t('metrics.switchError'), { id: 'blueline-model-switch' })
     } finally {
+      if (latestSwitch.get(sessionKey) === intent) latestSwitch.delete(sessionKey)
+      switchInFlight.current = false
       setBusySwitch(false)
     }
   }
@@ -397,23 +378,15 @@ export function ContextCard({
   function handleCommitEffort(level: Level) {
     if (liveBound && effortCtrl.current) {
       void effortCtrl.current.commit(level)
-    } else {
-      setDraftEffort(level)
-      if (activeConn && selectedModel) {
-        onDraftPreset({
-          connectionId: activeConn,
-          profile: activeProfile,
-          model: selectedModel,
-          provider: selectedProvider,
-          effort: level,
-        })
-      }
+    } else if (!sessionId && !host.state.focusedStoredSessionId.get()) {
+      if (host.composer.submit('new', '/reasoning ' + level)) setDraftEffort(level)
+      else setStatusNote(t('effort.error'))
     }
   }
 
   function handleSaveCartridge() {
     const clean = draftName.trim()
-    if (!clean || !selectedModel) {
+    if (!clean || !selectedModel || !selectedProvider) {
       setAdding(false)
       setDraftName('')
       return
@@ -474,7 +447,7 @@ export function ContextCard({
                   <button
                     type="button"
                     className="bl-gb-cart-btn"
-                    disabled={busySwitch}
+                    disabled={switchBusy || gateway !== 'open'}
                     onClick={() => void switchModelAndEffort(preset.model, preset.provider, preset.effort)}>
                     <div className="bl-gb-cart-sticker">
                       <div className="bl-gb-cart-top">
@@ -523,7 +496,7 @@ export function ContextCard({
             <button
               type="button"
               className="bl-gb-add-btn"
-              disabled={!selectedModel}
+              disabled={!selectedModel || !selectedProvider}
               onClick={() => setAdding(true)}>
               {t('metrics.saveCartridge')}
             </button>
@@ -535,7 +508,7 @@ export function ContextCard({
           <div className="bl-gb-bezel">
             <div className="bl-gb-bezel-top">
               <span>{t('metrics.modelSelect')}</span>
-              <span>{statusNote ?? activeProvLabel}</span>
+              <span>{draftHere ? t('metrics.' + draftHere.status) : statusNote ?? activeProvLabel}</span>
             </div>
             <div className="bl-gb-lcd">
               {catalog.providers.length > 0 && (
@@ -559,8 +532,8 @@ export function ContextCard({
                     <button
                       type="button"
                       className="bl-gb-confirm-yes"
-                      disabled={busySwitch}
-                      onClick={() => void switchModelAndEffort(pendingConfirm.model, pendingConfirm.provider, pendingConfirm.effort, true)}>
+                      disabled={switchBusy || gateway !== 'open'}
+                      onClick={() => void switchModelAndEffort(pendingConfirm.model, pendingConfirm.provider, pendingConfirm.effort, true, pendingConfirm.token)}>
                       {t('metrics.confirmYes')}
                     </button>
                     <button
@@ -584,7 +557,7 @@ export function ContextCard({
                         key={item.provider + '::' + item.model}
                         type="button"
                         className={'bl-gb-lcd-row' + (isActive ? ' bl-gb-lcd-row-on' : '')}
-                        disabled={busySwitch}
+                        disabled={switchBusy || gateway !== 'open'}
                         onClick={() => void switchModelAndEffort(item.model, item.provider)}>
                         <span className="bl-gb-lcd-name" title={item.model}>
                           <span className={isActive && blinking ? 'bl-gb-blink' : undefined}>{isActive ? '▶ ' : '  '}</span>
@@ -602,7 +575,7 @@ export function ContextCard({
           <PocketSlider
             value={currentEffort}
             wire={liveBound ? liveEffort.wire : ''}
-            saving={liveBound ? liveEffort.saving : busySwitch}
+            saving={switchBusy}
             deferred={liveBound ? liveEffort.deferred : false}
             editable={gateway === 'open'}
             onCommit={handleCommitEffort}

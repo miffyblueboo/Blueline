@@ -62,6 +62,9 @@ const hostChatRules = `
     box-shadow: 0 1px 2px light-dark(rgba(0,0,0,.04), rgba(0,0,0,.3)),
       0 8px 24px light-dark(rgba(0,0,0,.06), rgba(0,0,0,.35));
     background: var(--bl-composer-fill);
+    min-height: 7.5rem;
+    grid-template-rows: auto;
+    grid-auto-rows: 1fr;
   }
 `
 
@@ -204,9 +207,20 @@ const diffCardRules = `
   /* Left cobalt timeline rail & nodes on assistant process steps (including expanded ToolRun children) */
   ${toolRun},
   ${toolRun} > div.grid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
     overflow: visible;
   }
+  ${runHeader} .group\\/disclosure-row button .whitespace-nowrap,
+  .composer-human-ai-pair-container .group\\/tool-block .group\\/disclosure-row button .whitespace-nowrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   ${anyStepNode} {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
     position: relative;
     padding-left: 18px;
     overflow: visible;

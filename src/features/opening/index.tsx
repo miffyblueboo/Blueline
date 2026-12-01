@@ -1,8 +1,8 @@
 import {
-  CHAT_EMPTY_AREA, usePluginI18n, useTheme, useValue,
+  CHAT_EMPTY_AREA, COMPOSER_AREAS, host, useComposerSession, usePluginI18n, useTheme, useValue,
   type ChatEmptyContribution, type PluginContext,
 } from '@hermes/plugin-sdk'
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { hero, heroSketch } from '../../assets'
 import { PLUGIN_ID, type BluelineMessages } from '../../shared/i18n'
 import type { Settings, SettingsValues } from '../../shared/settings'
@@ -21,11 +21,13 @@ const stamps = ['0.00', '0.32', '0.78', '1.26', '1.90', '2.51', '3.14 s']
 const wave = wavePath()
 type Select = ReturnType<typeof createOpeningSelector>
 
-function Opening({ sessionId, values, select }: {
+function Opening({ sessionId, values, select, draft = false }: {
+  draft?: boolean
   sessionId: string
   values: SettingsValues
   select: Select
 }) {
+  const anchorName = '--bl-opening-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const t = usePluginI18n(PLUGIN_ID)
   const { renderedMode } = useTheme()
   const [playing, setPlaying] = useState(false)
@@ -103,8 +105,9 @@ function Opening({ sessionId, values, select }: {
     '--bl-opening-paper': inkMode ? '#E9E5DB' : '#FBFAF7',
   } as CSSProperties
 
-  return (
-    <section className="bl-opening" style={colors}>
+  const board = (
+    <section className={draft ? 'bl-opening bl-opening-draft' : 'bl-opening'}
+      style={draft ? { ...colors, positionAnchor: anchorName } as CSSProperties : colors}>
       <style>{openingCSS}</style>
       <div className="bl-opening-board">
         {decor !== 'off' && <div ref={attach('grid')} className="bl-opening-grid" aria-hidden="true">
@@ -126,22 +129,26 @@ function Opening({ sessionId, values, select }: {
           </svg>
           <div className="bl-opening-time" aria-hidden="true">{stamps.map(stamp => <span key={stamp}>{stamp}</span>)}</div>
           <div ref={attach('wordmark')} className="bl-opening-wordmark">
-            <h1 className="bl-opening-title">{t('opening.wordmark')}</h1>
             <span ref={attach('underline')} className="bl-opening-underline" aria-hidden="true" />
             <div className="bl-opening-credit">{t('opening.credit')}</div>
           </div>
         </div>
         <span ref={attach('star')} className="bl-opening-star" aria-hidden="true">✦</span>
-        <figure className="bl-opening-portrait" aria-hidden="true">
+        {!draft && <figure className="bl-opening-portrait" aria-hidden="true">
           <img ref={attach('sketch')} src={heroSketch} alt="" draggable={false} style={{ opacity: 0.2 }} />
           <img ref={attach('ink')} src={hero} alt="" draggable={false} />
           <figcaption className="bl-opening-figure">{t('opening.figure')}</figcaption>
-        </figure>
-        {playing && <button className="bl-opening-skip" type="button" tabIndex={-1}
+        </figure>}
+        {playing && !draft && <button className="bl-opening-skip" type="button" tabIndex={-1}
           aria-label={t('opening.skip')} onClick={() => skip.current?.()} />}
       </div>
     </section>
   )
+  if (!draft) return board
+  return <>
+    <span className="bl-opening-anchor" aria-hidden="true" style={{ anchorName } as CSSProperties} />
+    {board}
+  </>
 }
 
 function OpeningSlot({ sessionId, settings, select }: { sessionId: string; settings: Settings; select: Select }) {
@@ -150,9 +157,19 @@ function OpeningSlot({ sessionId, settings, select }: { sessionId: string; setti
   return <Opening key={sessionId} sessionId={sessionId} values={values} select={select} />
 }
 
+function DraftOpening({ settings, select }: { settings: Settings; select: Select }) {
+  const { sessionId, storedSessionId } = useComposerSession()
+  const focusedSession = useValue(host.state.focusedStoredSessionId)
+  const values = useValue(settings.state)
+  if (sessionId || storedSessionId || focusedSession || values['opening.mode'] === 'off') return null
+  return <Opening draft sessionId="blueline:fresh-draft" values={values} select={select} />
+}
+
 export function registerOpening(ctx: PluginContext, { settings }: { settings: Settings }) {
   const select = createOpeningSelector()
   const data: ChatEmptyContribution = { render: ({ sessionId }) => <OpeningSlot sessionId={sessionId} settings={settings} select={select} /> }
   ctx.register({ id: 'opening', area: CHAT_EMPTY_AREA, data })
+  ctx.register({ id: 'draft-opening', area: COMPOSER_AREAS.top,
+    render: () => <DraftOpening settings={settings} select={select} /> })
   registerBootSplash(ctx, { settings })
 }

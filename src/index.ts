@@ -3,6 +3,7 @@ import { atom, type HermesPlugin } from '@hermes/plugin-sdk'
 import { companionMessages, registerCompanion } from './features/companion'
 import { effortMessages } from './features/effort'
 import { registerModelMenu } from './features/model-menu'
+import { registerToolIcons } from './features/tool-icons'
 import { metricsMessages, registerMetrics } from './features/metrics'
 import { openingMessages, registerOpening } from './features/opening'
 import { bandMessages, registerBand } from './features/band'
@@ -24,6 +25,7 @@ const plugin: HermesPlugin = {
     ctx.onDispose(bindMotionSettings(settings))
     registerTheme(ctx, { settings })
     registerModelMenu(ctx)
+    registerToolIcons(ctx, settings)
     registerMetrics(ctx, { settings })
     registerQuotaStatusbar(ctx, quotaStore)
     registerScope(ctx, { settings })

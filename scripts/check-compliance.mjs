@@ -28,7 +28,9 @@ const hostStyleProperties = new Map([
   ["[data-slot='aui_user-message-root']::before", speechTail],
   ["[data-slot='aui_user-message-root']::after", speechTail],
   ["[data-slot='aui_user-bubble-actions']", new Set(['border-radius', 'background'])],
-  ["[data-slot='composer-surface']", new Set(['border-radius', 'border', 'box-shadow', 'background'])],
+  ["[data-slot='composer-surface']", new Set([
+    'border-radius', 'border', 'box-shadow', 'background', 'min-height', 'grid-template-rows', 'grid-auto-rows',
+  ])],
   // Decision 003: raised cards (menus, dialogs, overlays) keep an opaque surface
   // while the chat surface goes transparent over Blueline's blueprint paper.
   ['[data-glass-raised]', new Set(['--ui-chat-surface-background', '--ui-sidebar-surface-background', '--ui-editor-surface-background'])],
@@ -43,6 +45,9 @@ const hostStyleProperties = new Map([
 ])
 // Values a property may take when the property itself can hide, move or overlay.
 const hostStyleValues = new Map([
+  ['min-height', new Set(['7.5rem'])],
+  ['grid-template-rows', new Set(['auto'])],
+  ['grid-auto-rows', new Set(['1fr'])],
   ['display', new Set(['flex', 'block'])],
   ['position', new Set(['absolute'])],
   ['pointer-events', new Set(['none'])],

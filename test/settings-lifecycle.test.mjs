@@ -83,8 +83,11 @@ test('turning off components disposes their gateway, atom and timer subscription
     },
   }
   plugin.register(ctx)
-  // v3 design: the waveform band lives inside the composer top; nothing else stacks there.
-  assert.deepEqual([...slots.values()].filter(slot => slot.area === 'top').map(slot => slot.id), ['band', 'companion-anchor'])
+  assert.deepEqual([...slots.values()].filter(slot => slot.area === 'top').map(slot => slot.id),
+    ['band', 'draft-opening', 'companion-anchor'])
+  const draftOpening = mountSlot(slots.get('draft-opening').render)
+  assert.deepEqual(draftOpening.classes, [], 'the draft opening stays hidden in an existing chat')
+  draftOpening.unmount()
   assert.equal(slots.has('vial') || slots.has('effort') || slots.has('filmstrip'), false)
   const metrics = slots.get('metrics')
   assert.equal(metrics.area, 'leading')

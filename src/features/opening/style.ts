@@ -68,11 +68,6 @@ export const openingCSS = `
     white-space: nowrap;
   }
   .bl-opening-wordmark { margin-top: clamp(12px, 3vh, 28px); }
-  .bl-opening-title {
-    margin: 0;
-    font: italic 400 clamp(34px, 5.7cqi, 46px)/0.96 "Blueline Serif", Georgia, "Times New Roman", serif;
-    letter-spacing: -0.015em;
-  }
   .bl-opening-underline {
     display: block;
     width: min(208px, 80%);
@@ -141,11 +136,28 @@ export const openingCSS = `
     .bl-opening-portrait, .bl-opening-equations { display: none; }
     .bl-opening-trace { max-height: 54px; }
     .bl-opening-wordmark { margin-top: 7px; }
-    .bl-opening-title { font-size: 30px; }
   }
   @container bl-opening (max-width: 335px) {
     .bl-opening-time span:nth-child(even) { display: none; }
     .bl-opening-equations { display: none; }
-    .bl-opening-title { font-size: 28px; }
+  }
+  .bl-opening-anchor { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; }
+  .bl-opening-draft {
+    position: fixed;
+    left: anchor(center);
+    bottom: calc(anchor(top) + clamp(10px, 8vh - 48px, 56px));
+    transform: translateX(-50%);
+    width: min(680px, anchor-size(width));
+    pointer-events: none;
+  }
+  .bl-opening-draft .bl-opening-board {
+    grid-template-columns: minmax(0, 1fr);
+    height: clamp(78px, 21vh - 44px, 184px);
+    padding: 8px 18px;
+  }
+  .bl-opening-draft .bl-opening-trace { max-height: clamp(38px, 13vh - 34px, 100px); }
+  .bl-opening-draft .bl-opening-wordmark { margin-top: 4px; }
+  @media (max-height: 600px) {
+    .bl-opening-draft .bl-opening-equations { display: none; }
   }
 `

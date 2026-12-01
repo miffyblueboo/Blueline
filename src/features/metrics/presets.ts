@@ -102,6 +102,14 @@ export function normalizeCatalog(raw: RawModelOptions | null | undefined): Norma
   return { currentProvider, currentModel, providers, choices }
 }
 
+// A model name can belong to several accounts. Only bind a cartridge to a
+// provider that the session reported, or to a unique catalog match.
+export function providerForModel(catalog: NormalizedCatalog, model: string): string {
+  if (model && model === catalog.currentModel && catalog.currentProvider) return catalog.currentProvider
+  const matches = catalog.choices.filter(choice => choice.model === model)
+  return matches.length === 1 ? matches[0].provider : ''
+}
+
 function sanitizeStored(raw: unknown): ModelPreset[] | null {
   if (!Array.isArray(raw)) return null
   const out: ModelPreset[] = []
@@ -157,7 +165,6 @@ export function matchesPreset(
 ): boolean {
   const normModel = model.trim().replace(/-fast$/, '')
   if (!normModel || preset.model.trim().replace(/-fast$/, '') !== normModel) return false
-  if (preset.provider && provider && preset.provider !== provider) return false
-  if (effort !== null && clampPresetEffort(effort) !== preset.effort) return false
-  return true
+  if (preset.provider && preset.provider !== provider) return false
+  return effort !== null && clampPresetEffort(effort) === preset.effort
 }

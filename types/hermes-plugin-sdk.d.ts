@@ -175,7 +175,8 @@ declare module '@hermes/plugin-sdk' {
   }
 
   export const host: {
-    composer: { getDraft(sessionId: string): Promise<string | null> }
+    composer: { getDraft(sessionId: string): Promise<string | null>; submit(sessionId: string, text: string): boolean }
+    getGateway?(): { readonly sessionWire?: string | null } | null
     state: {
       focusedUsage: ReadableAtom<UsageStats | null>
       focusedSessionId: ReadableAtom<string | null>

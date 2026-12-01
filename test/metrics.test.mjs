@@ -195,3 +195,64 @@ test('model console presets start empty for user creation, normalize providers, 
   savePresets(storage, trimmed)
   assert.equal(loadPresets(storage).length, 1)
 })
+
+const { applyPick } = await loadSource(new URL('../src/features/metrics/switch.ts', import.meta.url))
+const pick = { model: 'chosen', provider: 'account', effort: 'high' }
+const scope = { session_id: 'same-chat', profile: 'default' }
+const applied = { model: 'chosen', provider: 'account', reasoning_effort: 'high' }
+const conflict = Object.assign(new Error('revision_conflict'), { data: { reason: 'revision_conflict' } })
+
+test('a stale reply after both settings landed is success without another write', async () => {
+  const calls = []
+  const result = await applyPick(async (method, params) => {
+    calls.push(method)
+    if (method === 'session.info') return applied
+    assert.deepEqual(params.payload, { model: 'chosen', provider: 'account', reasoning: 'high' })
+    throw conflict
+  }, scope, pick, true, () => true)
+  assert.equal(result.status, 'switched')
+  assert.deepEqual(calls, ['session.model', 'session.info'])
+})
+
+test('a stale reply with the wrong effort retries the whole cartridge once', async () => {
+  let writes = 0
+  const result = await applyPick(async method => {
+    if (method === 'session.info') return { ...applied, reasoning_effort: 'low' }
+    if (++writes === 1) throw conflict
+    return { ...applied, effort: 'high' }
+  }, scope, pick, true, () => true)
+  assert.equal(writes, 2)
+  assert.equal(result.status, 'switched')
+})
+
+test('a busy session and a confirmation request never paint a completed cartridge', async () => {
+  for (const [receipt, expected] of [[{ status: 'deferred' }, 'deferred'],
+    [{ confirm_required: true, confirm: 'new-token' }, 'confirm']]) {
+    assert.equal((await applyPick(async () => receipt, scope, pick, true, () => true)).status, expected)
+  }
+})
+
+test('a draft verifies its own model before changing effort and reads both values back', async () => {
+  const methods = []
+  let level = 'low'
+  const result = await applyPick(async (method, params) => {
+    methods.push(method)
+    if (method === 'session.info') return { ...applied, reasoning_effort: level }
+    assert.equal(params.key, 'reasoning')
+    level = params.value
+    throw conflict
+  }, scope, pick, true, () => true, undefined, true)
+  assert.equal(result.status, 'switched')
+  assert.deepEqual(methods, ['session.info', 'config.set', 'session.info'])
+})
+
+test('legacy selection sends one scoped model and effort request and verifies both', async () => {
+  const result = await applyPick(async (method, params) => {
+    if (method === 'config.set') {
+      assert.equal(params.value, 'chosen --provider account --reasoning high --session')
+      return { value: 'chosen' }
+    }
+    return method === 'model.options' ? applied : { value: 'low' }
+  }, scope, pick, false, () => true)
+  assert.equal(result.status, 'effortPending')
+})
