@@ -212,10 +212,18 @@ const diffCardRules = `
     max-width: 100%;
     overflow: visible;
   }
+  /* The live ticker advances one fixed-height line per tool. Only free-height
+     rows that are not collapsed can wrap without cutting through their text. */
   ${runHeader} .group\\/disclosure-row button .whitespace-nowrap,
-  .composer-human-ai-pair-container .group\\/tool-block .group\\/disclosure-row button .whitespace-nowrap {
+  .composer-human-ai-pair-container .group\\/tool-block:not(.tool-ticker *) .group\\/disclosure-row button:not([aria-expanded="false"]) .whitespace-nowrap {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .composer-human-ai-pair-container .group\\/tool-block .group\\/disclosure-row button[aria-expanded="false"] .whitespace-nowrap,
+  .composer-human-ai-pair-container .tool-ticker .group\\/tool-block .group\\/disclosure-row button .whitespace-nowrap {
+    text-overflow: ellipsis;
+    /* Hermes applies its fade inline. Leave the ellipsis visible. */
+    mask-image: none !important;
   }
   ${anyStepNode} {
     box-sizing: border-box;

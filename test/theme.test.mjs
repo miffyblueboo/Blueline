@@ -41,6 +41,10 @@ test('inline diff cards and chat transcript render retro-manga cards, cobalt rai
   assert.match(css, /\.composer-human-ai-pair-container \.group\\\/tool-block\.border,/)
   assert.match(css, /\.composer-human-ai-pair-container \.group\\\/tool-block:not\(\.border\):has\(\.text-emerald-600, \.text-rose-600\)/)
   assert.match(css, /\.group\\\/tool-block\.border > div:last-child\s*\{\s*background:\s*light-dark\(#FCFBF8, #1A1B20\)/)
+  assert.ok(css.includes('.group\\/tool-block:not(.tool-ticker *) .group\\/disclosure-row button:not([aria-expanded="false"])'),
+    'only open or non-expandable tool rows can wrap outside the live ticker')
+  assert.match(css, /\.tool-ticker .*?\.whitespace-nowrap \{\s*text-overflow: ellipsis;/,
+    'the fixed-height ticker shows an ellipsis')
   assert.match(css, /span\.size-3\\\.5:first-child\s*\{/)
   assert.match(css, /--bl-rail-x:\s*-14\.8px/)
   assert.match(css, /border-inline-start:\s*3\.5px solid var\(--theme-primary\)/)
