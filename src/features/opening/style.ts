@@ -143,16 +143,20 @@ export const openingCSS = `
   }
   .bl-opening-anchor { position: absolute; inset: 0 0 auto; height: 0; pointer-events: none; }
   .bl-opening-draft {
+    --bl-draft-board-height: clamp(78px, 21vh - 44px, 184px);
+    --bl-draft-chat-height: calc(100dvh - var(--composer-measured-height, 9rem) - var(--titlebar-height, 2rem));
     position: fixed;
     left: anchor(center);
-    bottom: calc(anchor(top) + clamp(10px, 8vh - 48px, 56px));
+    /* The dock is the fixed containing block. Measure up from its composer
+       anchor using the viewport's chat height, rather than halving a dock offset. */
+    bottom: calc(anchor(top) + max(8px, (var(--bl-draft-chat-height) - var(--bl-draft-board-height)) / 2));
     transform: translateX(-50%);
     width: min(680px, anchor-size(width));
     pointer-events: none;
   }
   .bl-opening-draft .bl-opening-board {
     grid-template-columns: minmax(0, 1fr);
-    height: clamp(78px, 21vh - 44px, 184px);
+    height: var(--bl-draft-board-height);
     padding: 8px 18px;
   }
   .bl-opening-draft .bl-opening-trace { max-height: clamp(38px, 13vh - 34px, 100px); }

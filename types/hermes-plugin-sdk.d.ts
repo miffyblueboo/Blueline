@@ -197,6 +197,10 @@ declare module '@hermes/plugin-sdk' {
     requestProfile<T>(route: PluginProfileRoute, method: string, params?: Record<string, unknown>): Promise<T>
     paneVisibility?: (paneId: string) => ReadableAtom<boolean>
     revealPane?: (paneId: string) => void
+    settings?: {
+      get(key: 'intro-splash.v1'): boolean
+      subscribe(key: 'intro-splash.v1', listener: (enabled: boolean) => void): () => void
+    }
     notifyError(error: unknown, fallback: string, options?: { id?: string }): string
   }
 

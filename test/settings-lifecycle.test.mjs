@@ -40,11 +40,14 @@ test('turning off components disposes their gateway, atom and timer subscription
   })
   globalThis.document = Object.assign(new EventTarget(), { hasFocus: () => true })
   const paneVisible = atom(true)
+  const nativeIntro = atom(true)
   host.paneVisibility = () => paneVisible
+  host.settings = { get: () => nativeIntro.get(), subscribe: (_, update) => nativeIntro.subscribe(update) }
   t.after(() => {
     delete globalThis.window
     delete globalThis.document
     delete host.paneVisibility
+    delete host.settings
   })
   const request = t.mock.method(host, 'request')
   const slots = new Map()
@@ -88,6 +91,31 @@ test('turning off components disposes their gateway, atom and timer subscription
   const draftOpening = mountSlot(slots.get('draft-opening').render)
   assert.deepEqual(draftOpening.classes, [], 'the draft opening stays hidden in an existing chat')
   draftOpening.unmount()
+  await t.test('the draft waveform takes over only when the native intro is off', () => {
+    const render = slots.get('draft-opening').render
+    const check = visible => {
+      const view = mountSlot(render)
+      const classes = view.classes.flatMap(value => value.split(' '))
+      view.unmount()
+      assert.equal(classes.includes('bl-opening-draft'), visible)
+      assert.ok(!classes.includes('bl-opening-portrait'))
+    }
+    const focused = host.state.focusedSessionId.get()
+    const stored = host.state.focusedStoredSessionId.get()
+    host.state.focusedSessionId.set(null)
+    host.state.focusedStoredSessionId.set(null)
+    try {
+      check(false)
+      nativeIntro.set(false)
+      check(true)
+      host.state.focusedStoredSessionId.set(stored)
+      check(false)
+    } finally {
+      nativeIntro.set(true)
+      host.state.focusedSessionId.set(focused)
+      host.state.focusedStoredSessionId.set(stored)
+    }
+  })
   assert.equal(slots.has('vial') || slots.has('effort') || slots.has('filmstrip'), false)
   const metrics = slots.get('metrics')
   assert.equal(metrics.area, 'leading')
@@ -162,7 +190,7 @@ test('turning off components disposes their gateway, atom and timer subscription
   assert.ok(overviewPane.classes.includes('bl-companion-info'))
   assert.ok(!overviewPane.classes.includes('bl-companion-stage'))
   overviewPane.unmount()
-  host.revealPane = t.mock.fn()
+  host.revealPane = t.mock.fn(() => paneVisible.set(true))
   t.after(() => { delete host.revealPane })
   runtime.toggle()
   const livePane = mountSlot(pane.render)
@@ -180,6 +208,7 @@ test('turning off components disposes their gateway, atom and timer subscription
   assert.equal(slots.get('companion'), pane)
   const shrink = livePane.elements.find(element => element.props.className === 'bl-companion-shrink')
   shrink.props.onClick()
+  assert.equal(storage.get('blueline.companion.expanded'), false)
   assert.equal(slots.get('companion'), pane)
   const overviewAgain = mountSlot(pane.render)
   assert.ok(overviewAgain.classes.includes('bl-companion-info'))
@@ -212,5 +241,45 @@ test('turning off components disposes their gateway, atom and timer subscription
   paneControl.props.onChange(true)
   assert.equal(slots.get('companion').title, 'miffy')
   assert.equal(request.mock.callCount(), 0)
+
+  await t.test('the portrait follows the saved size across drafts, chats and plugin reloads', () => {
+    const initial = host.state.focusedSessionId.get()
+    const initialStored = host.state.focusedStoredSessionId.get()
+    const flushRestore = () => {
+      assert.equal(timers.size, 1)
+      const callback = timers.values().next().value
+      timers.delete(callback)
+      callback()
+    }
+    const focus = id => {
+      host.state.focusedSessionId.set(id)
+      host.state.focusedStoredSessionId.set(id)
+      paneVisible.set(false)
+    }
+
+    avatarControl.props.onChange(true)
+    assert.equal(storage.get('blueline.companion.expanded'), true)
+    focus(null)
+    flushRestore()
+    assert.equal(runtime.visible.get(), true)
+    focus('another-session')
+    flushRestore()
+    assert.equal(runtime.visible.get(), true)
+
+    disposers.splice(0).forEach(dispose => dispose())
+    paneVisible.set(false)
+    plugin.register(ctx)
+    flushRestore()
+    const reloadedPane = slots.get('companion')
+    const portrait = mountSlot(reloadedPane.render)
+    assert.ok(portrait.classes.includes('bl-companion-stage'))
+    portrait.elements.find(element => element.props.className === 'bl-companion-shrink').props.onClick()
+    portrait.unmount()
+    focus(null)
+    assert.equal(timers.size, 0)
+    assert.equal(storage.get('blueline.companion.expanded'), false)
+    host.state.focusedSessionId.set(initial)
+    host.state.focusedStoredSessionId.set(initialStored)
+  })
   disposers.forEach(dispose => dispose())
 })

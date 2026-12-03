@@ -1,6 +1,6 @@
 import {
-  CHAT_EMPTY_AREA, COMPOSER_AREAS, host, useComposerSession, usePluginI18n, useTheme, useValue,
-  type ChatEmptyContribution, type PluginContext,
+  CHAT_EMPTY_AREA, COMPOSER_AREAS, atom, host, useComposerSession, usePluginI18n, useTheme, useValue,
+  type ChatEmptyContribution, type PluginContext, type ReadableAtom,
 } from '@hermes/plugin-sdk'
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { hero, heroSketch } from '../../assets'
@@ -157,19 +157,25 @@ function OpeningSlot({ sessionId, settings, select }: { sessionId: string; setti
   return <Opening key={sessionId} sessionId={sessionId} values={values} select={select} />
 }
 
-function DraftOpening({ settings, select }: { settings: Settings; select: Select }) {
+function DraftOpening({ settings, select, nativeIntro }: {
+  settings: Settings; select: Select; nativeIntro: ReadableAtom<boolean>
+}) {
   const { sessionId, storedSessionId } = useComposerSession()
   const focusedSession = useValue(host.state.focusedStoredSessionId)
   const values = useValue(settings.state)
-  if (sessionId || storedSessionId || focusedSession || values['opening.mode'] === 'off') return null
+  const showNativeIntro = useValue(nativeIntro)
+  if (sessionId || storedSessionId || focusedSession || showNativeIntro || values['opening.mode'] === 'off') return null
   return <Opening draft sessionId="blueline:fresh-draft" values={values} select={select} />
 }
 
 export function registerOpening(ctx: PluginContext, { settings }: { settings: Settings }) {
   const select = createOpeningSelector()
+  const nativeIntro = atom(host.settings?.get('intro-splash.v1') ?? true)
+  const unsubscribe = host.settings?.subscribe('intro-splash.v1', nativeIntro.set)
+  if (unsubscribe) ctx.onDispose(unsubscribe)
   const data: ChatEmptyContribution = { render: ({ sessionId }) => <OpeningSlot sessionId={sessionId} settings={settings} select={select} /> }
   ctx.register({ id: 'opening', area: CHAT_EMPTY_AREA, data })
   ctx.register({ id: 'draft-opening', area: COMPOSER_AREAS.top,
-    render: () => <DraftOpening settings={settings} select={select} /> })
+    render: () => <DraftOpening settings={settings} select={select} nativeIntro={nativeIntro} /> })
   registerBootSplash(ctx, { settings })
 }

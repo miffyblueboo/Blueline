@@ -103,7 +103,7 @@ export function registerCompanion(ctx: PluginContext, settings: Settings, quotaS
   })
   ctx.register({ id: 'companion-anchor', area: COMPOSER_AREAS.top, render: () => <ComposerAnchor ctx={ctx} settings={settings} runtime={runtime} /> })
   let removePane: (() => void) | undefined
-  const renderPane = () => <Pane settings={settings} runtime={runtime} onReturn={() => runtime.expanded.set(false)} quotaStore={quotaStore} />
+  const renderPane = () => <Pane settings={settings} runtime={runtime} onReturn={() => runtime.setExpanded(false)} quotaStore={quotaStore} />
   function registerPane() {
     removePane = ctx.register({
       id: 'companion', area: PANES_AREA, title: settings.state.get()['companion.name'],
@@ -119,13 +119,15 @@ export function registerCompanion(ctx: PluginContext, settings: Settings, quotaS
     registered.set(false)
   }
   if (runtime.paneEnabled.get()) registerPane()
+  runtime.scheduleRestore()
   ctx.onDispose(settings.state.listen((values, previous) => {
     const enabled = values['companion.pane']
     runtime.paneEnabled.set(enabled)
-    if (!values['companion.avatar']) runtime.expanded.set(true)
     if (!enabled) {
       withdrawPane()
-    } else if (!previous['companion.pane'] || (registered.get() && values['companion.name'] !== previous['companion.name']) ||
-      (!values['companion.avatar'] && previous['companion.avatar'] && !registered.get())) registerPane()
+    } else if (!previous['companion.pane']) {
+      registerPane()
+      runtime.scheduleRestore()
+    } else if (registered.get() && values['companion.name'] !== previous['companion.name']) registerPane()
   }))
 }

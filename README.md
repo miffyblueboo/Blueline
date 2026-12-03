@@ -10,6 +10,8 @@ Blueline 给 Hermes Desktop 换上一张漫画原稿纸。浅色的 **Paper** �
 
 打开 Hermes Desktop，漫画伙伴会在窗口中央醒来。连接就绪时，她会微笑着说「欢迎回来！」，随后画面淡入聊天窗口。在 Blueline 设置的「开场」里可以选择完整版、短版或关闭。
 
+在 Hermes 的「设置 → 外观」关闭「开场标识」，新会话中央会显示蓝线的钴蓝波形。
+
 ![Hermes 全窗口实录，从漫画伙伴醒来到进入聊天界面](https://raw.githubusercontent.com/miffyblueboo/Blueline/3d0d669406fe099a5c3a684f36dca70b49b094a3/docs/media/startup.gif)
 
 ## 一段对话里的蓝线

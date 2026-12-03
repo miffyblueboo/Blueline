@@ -45,7 +45,10 @@ export const PANES_AREA = 'panes'
 export const CHAT_EMPTY_AREA = 'empty'
 export const MODEL_MENU_ROW_AREA = 'modelMenu.row'
 export const THEMES_AREA = 'themes'
-export const useComposerSession = () => ({ sessionId, storedSessionId: sessionId })
+export const useComposerSession = () => ({
+  sessionId: host.state.focusedSessionId.get(),
+  storedSessionId: host.state.focusedStoredSessionId.get(),
+})
 export const usePluginI18n = () => key => key
 export const useTheme = () => ({ renderedMode: 'light', theme: { colors: {} } })
 export const compactNumber = String

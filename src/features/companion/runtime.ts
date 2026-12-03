@@ -4,6 +4,7 @@ import type { Settings } from '../../shared/settings'
 import { createCompanionClock, type CompanionFrame } from './controller'
 
 export const paneId = 'blueline:companion'
+const expandedKey = 'blueline.companion.expanded'
 
 export function createCompanionRuntime(ctx: PluginContext, settings: Settings, registered: ReadableAtom<boolean>, restorePane: () => void) {
   const frame = atom<CompanionFrame>({
@@ -11,7 +12,9 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
     ornament: null, cheek: undefined, reaction: 0, click: 0, rate: 0,
   })
   const dockVisible = typeof host.paneVisibility === 'function' ? host.paneVisibility(paneId) : atom(false)
-  const expanded = atom(!settings.state.get()['companion.avatar'])
+  const preferredExpanded = atom(ctx.storage.get<unknown>(expandedKey, false) === true)
+  const expanded = computed([settings.state, preferredExpanded], (values, preferred) =>
+    !values['companion.avatar'] || preferred)
   const paneVisible = computed([registered, dockVisible], (present, shown) => present && shown)
   const visible = computed([paneVisible, expanded], (shown, large) => shown && large)
   const paneEnabled = atom(settings.state.get()['companion.pane'])
@@ -81,17 +84,57 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
     }
   }
 
-  function toggle() {
-    clock.press()
-    if (paneEnabled.get() && !visible.get() &&
-      typeof host.paneVisibility === 'function' && typeof host.revealPane === 'function') {
-      expanded.set(true)
-      restorePane()
-      host.revealPane(paneId)
-    }
+  function setExpanded(large: boolean) {
+    if (preferredExpanded.get() === large) return
+    ctx.storage.set(expandedKey, large)
+    preferredExpanded.set(large)
   }
 
-  return { clock, frame, visible, expanded, paneVisible, paneEnabled, retain, toggle }
+  function reveal(remember: boolean) {
+    if (!paneEnabled.get() || typeof host.paneVisibility !== 'function' || typeof host.revealPane !== 'function') return
+    if (remember) setExpanded(true)
+    restorePane()
+    host.revealPane(paneId)
+  }
+
+  function toggle() {
+    clock.press()
+    if (!visible.get()) reveal(true)
+  }
+
+  let cancelRestore: (() => void) | undefined
+  function scheduleRestore() {
+    if (!preferredExpanded.get() || !paneEnabled.get() || typeof host.revealPane !== 'function') return
+    cancelRestore?.()
+    // A session change can replace the pane layout. Restore after that change
+    // without watching visibility itself, so a manually hidden dock stays hidden.
+    cancelRestore = ctx.setTimeout(() => {
+      cancelRestore = undefined
+      if (preferredExpanded.get() && !paneVisible.get()) reveal(false)
+    }, 0)
+  }
+  let stopWatching: (() => void) | undefined
+  function stopRestore() {
+    stopWatching?.()
+    stopWatching = undefined
+    cancelRestore?.()
+    cancelRestore = undefined
+  }
+  function watchForSessionChanges() {
+    if (!preferredExpanded.get() || !paneEnabled.get()) {
+      stopRestore()
+    } else if (!stopWatching) {
+      const stopFocus = host.state.focusedSessionId.listen(scheduleRestore)
+      const stopStored = host.state.focusedStoredSessionId.listen(scheduleRestore)
+      stopWatching = () => { stopFocus(); stopStored() }
+    }
+  }
+  const stopPreference = preferredExpanded.listen(watchForSessionChanges)
+  const stopEnabled = paneEnabled.listen(watchForSessionChanges)
+  watchForSessionChanges()
+  ctx.onDispose(() => { stopPreference(); stopEnabled(); stopRestore() })
+
+  return { clock, frame, visible, setExpanded, scheduleRestore, paneVisible, paneEnabled, retain, toggle }
 }
 
 export type CompanionRuntime = ReturnType<typeof createCompanionRuntime>
