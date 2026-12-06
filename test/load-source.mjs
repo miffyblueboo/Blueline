@@ -6,6 +6,7 @@ export async function bundleSource(url) {
     entryPoints: [fileURLToPath(url)],
     bundle: true,
     format: 'esm',
+    loader: { '.webp': 'dataurl' },
     write: false,
   })
   return outputFiles[0].text

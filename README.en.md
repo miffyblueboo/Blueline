@@ -8,7 +8,7 @@ Blueline turns Hermes Desktop into a sheet of comic manuscript paper. **Paper** 
 
 ## Startup animation
 
-When Hermes Desktop opens, the manga companion wakes up in the center of the window. Once connected, she smiles, a welcome message appears, and the animation fades into your chat. Choose the full or short opening in Blueline settings, or turn it off.
+When Hermes Desktop starts from a cold boot, the manga companion wakes up in the center of the window. Once connected, she smiles, a welcome message appears, and the animation fades into your chat. Choose the full or short opening in Blueline settings, or turn it off.
 
 Turn off Intro splash in Hermes Settings → Appearance to show the Blueline waveform in the center of new chats.
 

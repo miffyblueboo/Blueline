@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { feather, floodWhite, image, rgba } from './asset-image.mjs'
 
@@ -6,6 +6,13 @@ const file = path => new URL('../' + path, import.meta.url)
 const names = ['eyes-half', 'eyes-closed', 'look-left', 'look-right', 'look-up', 'mouth-small', 'mouth-open', 'smile']
 const output = 'src/assets/pet/'
 const review = 'docs/review/v2-a/'
+
+export async function checkPetSources(directory = file('art/source/')) {
+  const files = await readdir(directory)
+  if (files.includes('pet-base.png')) return
+  const variant = names.map(name => 'pet-' + name + '.png').find(name => files.includes(name))
+  if (variant) throw new Error(variant + ' needs art/source/pet-base.png')
+}
 
 function bounds({ data, info: { width, height } }, limit = height) {
   let left = width
