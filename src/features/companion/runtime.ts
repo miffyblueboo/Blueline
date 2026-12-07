@@ -1,5 +1,5 @@
 import { atom, computed, host, type PluginContext, type ReadableAtom } from '@hermes/plugin-sdk'
-import { petArt } from '../../assets'
+import { prefersReducedMotion, watchMotionEnv } from '../../shared/motion'
 import type { Settings } from '../../shared/settings'
 import { createCompanionClock, type CompanionFrame } from './controller'
 
@@ -8,8 +8,8 @@ const expandedKey = 'blueline.companion.expanded'
 
 export function createCompanionRuntime(ctx: PluginContext, settings: Settings, registered: ReadableAtom<boolean>, restorePane: () => void) {
   const frame = atom<CompanionFrame>({
-    activity: 'idle', running: false, motion: 'off', patches: [], breath: 0, sway: 0,
-    ornament: null, cheek: undefined, reaction: 0, click: 0, rate: 0,
+    activity: 'idle', running: false, motion: 'off', breath: 0, sway: 0,
+    ornament: null, reaction: 0, click: 0, rate: 0,
   })
   const dockVisible = typeof host.paneVisibility === 'function' ? host.paneVisibility(paneId) : atom(false)
   const preferredExpanded = atom(ctx.storage.get<unknown>(expandedKey, false) === true)
@@ -19,7 +19,6 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
   const visible = computed([paneVisible, expanded], (shown, large) => shown && large)
   const paneEnabled = atom(settings.state.get()['companion.pane'])
   const clock = createCompanionClock({
-    hasPatch: patch => !!petArt.avatar.images[patch],
     now: () => performance.now(),
     random: Math.random,
     timeout: ctx.setTimeout,
@@ -29,12 +28,11 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
   let consumers = 0
   let stop: (() => void) | undefined
   function start() {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
     function syncEnvironment() {
       const values = settings.state.get()
       const { motion } = values
       clock.setEnvironment(!document.hidden && document.hasFocus(),
-        media.matches && motion === 'full' ? 'reduced' : motion, visible.get(),
+        prefersReducedMotion() && motion === 'full' ? 'reduced' : motion, visible.get(),
         values['companion.avatar'] && values['companion.placement'] === 'composer')
     }
     function syncFocus() {
@@ -46,11 +44,8 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
       }, host.state.awaitingResponse.get() || (sessionId !== null && !!host.state.busyBySession.get()[sessionId]))
     }
 
-    document.addEventListener('visibilitychange', syncEnvironment)
-    window.addEventListener('blur', syncEnvironment)
-    window.addEventListener('focus', syncEnvironment)
-    media.addEventListener('change', syncEnvironment)
     const cleanup = [
+      watchMotionEnv(syncEnvironment),
       settings.state.listen(syncEnvironment), visible.listen(syncEnvironment),
       host.state.focusedSessionId.listen(syncFocus), host.state.focusedSessionOwner.listen(syncFocus),
       host.state.awaitingResponse.listen(syncFocus), host.state.busyBySession.listen(syncFocus),
@@ -61,10 +56,6 @@ export function createCompanionRuntime(ctx: PluginContext, settings: Settings, r
     return () => {
       clock.setEnvironment(false, 'off', false)
       for (const dispose of cleanup) dispose()
-      document.removeEventListener('visibilitychange', syncEnvironment)
-      window.removeEventListener('blur', syncEnvironment)
-      window.removeEventListener('focus', syncEnvironment)
-      media.removeEventListener('change', syncEnvironment)
     }
   }
 

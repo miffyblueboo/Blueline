@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ComponentType } from 'react'
 import { useValue, type PluginContext } from '@hermes/plugin-sdk'
+import { prefersReducedMotion, watchMotionEnv } from '../../shared/motion'
 import type { Settings } from '../../shared/settings'
 
 const glyphs = {
@@ -46,29 +47,17 @@ function MovingStroke({ kind, settings }: { kind: Kind; settings: Settings }) {
   useEffect(() => {
     const path = ref.current
     if (!path || motion !== 'full') return
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let animation: Animation | undefined
     function sync() {
       animation?.cancel()
       animation = undefined
-      if (document.hidden || !document.hasFocus() || reduced.matches) return
+      if (document.hidden || !document.hasFocus() || prefersReducedMotion()) return
       const easing = kind === 'command' || kind === 'read' ? 'linear' : 'ease-in-out'
-      animation = path!.animate(glyphs[kind].frames, {
-        duration: 1100, iterations: Infinity, easing,
-      })
+      animation = path!.animate(glyphs[kind].frames, { duration: 1100, iterations: Infinity, easing })
     }
     sync()
-    reduced.addEventListener('change', sync)
-    document.addEventListener('visibilitychange', sync)
-    window.addEventListener('blur', sync)
-    window.addEventListener('focus', sync)
-    return () => {
-      animation?.cancel()
-      reduced.removeEventListener('change', sync)
-      document.removeEventListener('visibilitychange', sync)
-      window.removeEventListener('blur', sync)
-      window.removeEventListener('focus', sync)
-    }
+    const stop = watchMotionEnv(sync)
+    return () => { animation?.cancel(); stop() }
   }, [kind, motion])
   return <path ref={ref} d={glyphs[kind].moving} stroke="var(--theme-primary, currentColor)" />
 }

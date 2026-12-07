@@ -5,7 +5,6 @@ export const quotaMessages = {
     quota: {
       title: 'Subscription & Quota',
       remaining: 'Left',
-      used: 'Used',
       refresh: 'Refresh quotas',
       reset: (date: string) => date + ' reset',
       resetIn: (span: string) => 'Resets in ' + span,
@@ -26,7 +25,6 @@ export const quotaMessages = {
     quota: {
       title: '订阅额度',
       remaining: '剩余',
-      used: '已用',
       refresh: '刷新额度',
       reset: (date: string) => date + ' 重置',
       resetIn: (span: string) => span + ' 后重置',
@@ -47,7 +45,6 @@ export const quotaMessages = {
     quota: {
       title: 'サブスク残量',
       remaining: '残り',
-      used: '使用',
       refresh: '残量を更新',
       reset: (date: string) => date + ' リセット',
       resetIn: (span: string) => span + ' 後にリセット',

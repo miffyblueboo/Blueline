@@ -122,3 +122,9 @@ test('image lightbox zoom toolbar sits 2px below the image instead of overlappin
   const css = chatStyle('comfortable')
   assert.match(css, /\.media-lightbox-overlay\+\[role='dialog'\]>\.fixed\.bottom-4\.left-1\\\/2\{top:calc\(100% \+ 2px\);bottom:auto\}/)
 })
+
+test('assistant reply header renders the cobalt underline via a pure class selector without adding [data- rules', () => {
+  const css = chatStyle('comfortable', 'full')
+  assert.match(css, /\.composer-human-ai-pair-container \.group > \.wrap-anywhere::before\s*\{[^}]*linear-gradient\(var\(--theme-primary\),\s*var\(--theme-primary\)\)/)
+  assert.equal((css.match(/\[data-/g) ?? []).length, 6)
+})

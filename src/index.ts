@@ -1,7 +1,6 @@
 import { registerTheme, themeMessages } from './theme'
 import { atom, type HermesPlugin } from '@hermes/plugin-sdk'
 import { companionMessages, registerCompanion } from './features/companion'
-import { effortMessages } from './features/effort'
 import { registerModelMenu } from './features/model-menu'
 import { registerToolIcons } from './features/tool-icons'
 import { metricsMessages, registerMetrics } from './features/metrics'
@@ -19,7 +18,7 @@ const plugin: HermesPlugin = {
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
   register(ctx) {
-    registerI18n(ctx, themeMessages, metricsMessages, vialMessages, effortMessages, scopeMessages, bandMessages, openingMessages, companionMessages, quotaMessages, settingsMessages)
+    registerI18n(ctx, themeMessages, metricsMessages, vialMessages, scopeMessages, bandMessages, openingMessages, companionMessages, quotaMessages, settingsMessages)
     const settings = createSettings(ctx.storage, atom)
     const quotaStore = createQuotaStore()
     ctx.onDispose(bindMotionSettings(settings))

@@ -8,7 +8,6 @@ import { compressOutcomeKey, runNativeCompress, type CompressHost, type Compress
 import { useSessionContext } from '../vial/use-context'
 import { QuotaCard, type QuotaStore } from '../quota'
 import type { CompanionFrame } from './controller'
-import { type Gaze, type Patch } from './engine'
 import type { AvatarMode } from './placement'
 import type { CompanionRuntime } from './runtime'
 import { Portrait, type PortraitPointer } from './portrait'
@@ -17,10 +16,6 @@ import {
   summarizeRuntimeActivity,
 } from './sidebar-data'
 import { companionCSS } from './style'
-
-const patchOrder: readonly Patch[] = [
-  'look-left', 'look-right', 'look-up', 'eyes-half', 'eyes-closed', 'mouth-small', 'mouth-open', 'smile',
-]
 
 function modeClass(frame: CompanionFrame) {
   return 'bl-companion-' + frame.motion + (frame.running ? '' : ' bl-companion-paused')
@@ -112,36 +107,17 @@ function Art({ art, frame, pointerRef }: { art?: PetArtLayer; frame: CompanionFr
     </>
   }
 
-  const panelAction = frame.cheek
-  const actionClass = panelAction?.startsWith('tilt') ? ' bl-companion-tilt' : panelAction ? ' bl-companion-stretch' : ''
   const reaction = frame.reaction && (frame.activity === 'done' || frame.activity === 'attention')
     ? ' bl-companion-' + frame.activity + '-action' : ''
   const clickAnim = frame.click ? clickAnimations[(frame.click - 1) % clickAnimations.length] : undefined
   return <>
-    <span className="bl-companion-art" aria-hidden="true" style={{
-      '--bl-companion-sway': frame.sway + 'deg',
-      '--bl-companion-tilt': panelAction === 'tilt-left' ? '-2.5deg' : '2.5deg',
-    } as CSSProperties}>
+    <span className="bl-companion-art" aria-hidden="true" style={{ '--bl-companion-sway': frame.sway + 'deg' } as CSSProperties}>
       <span ref={breath} className="bl-companion-breath">
         <span className="bl-companion-sway">
-          <span className={'bl-companion-panel-action' + actionClass}>
-            <span className={reaction.trim() || undefined}>
-              <span className={clickAnim ? 'bl-companion-click-action' : undefined}
-                style={clickAnim ? { '--bl-companion-click': clickAnim } as CSSProperties : undefined}>
-                <img className="bl-companion-base" src={art.base} alt="" draggable={false} />
-                {patchOrder.map(name => {
-                  const rect = art.patches[name]
-                  const src = art.images[name]
-                  if (!rect || !src) return null
-                  const active = frame.patches.includes(name)
-                  return <img key={name} src={src} alt="" draggable={false}
-                    className={'bl-companion-patch' + (active ? ' bl-companion-active-patch' : '')}
-                    style={{
-                      left: rect.x / art.width * 100 + '%', top: rect.y / art.height * 100 + '%',
-                      width: rect.w / art.width * 100 + '%', height: rect.h / art.height * 100 + '%',
-                    }} />
-                })}
-              </span>
+          <span className={reaction.trim() || undefined}>
+            <span className={clickAnim ? 'bl-companion-click-action' : undefined}
+              style={clickAnim ? { '--bl-companion-click': clickAnim } as CSSProperties : undefined}>
+              <img className="bl-companion-base" src={art.base} alt="" draggable={false} />
             </span>
           </span>
         </span>
@@ -151,13 +127,8 @@ function Art({ art, frame, pointerRef }: { art?: PetArtLayer; frame: CompanionFr
   </>
 }
 
-function pointerHalf(event: PointerEvent<HTMLElement>, point: (gaze: Gaze) => void) {
-  const { left, width } = event.currentTarget.getBoundingClientRect()
-  point(event.clientX < left + width / 2 ? 'look-left' : 'look-right')
-}
-
-export function Avatar({ runtime, name, position, x, y }: {
-  runtime: CompanionRuntime; name: string; position: Exclude<AvatarMode, 'figure'>; x: number; y: number
+function FloatingTrigger({ runtime, name, x, y, side, className, children }: {
+  runtime: CompanionRuntime; name: string; x: number; y: number; side: 'top' | 'bottom' | 'left'; className: (f: CompanionFrame) => string; children: (f: CompanionFrame, connected: boolean) => React.ReactNode
 }) {
   const t = usePluginI18n(PLUGIN_ID)
   const connected = useValue(host.state.gateway) === 'open'
@@ -166,64 +137,50 @@ export function Avatar({ runtime, name, position, x, y }: {
   const paneEnabled = useValue(runtime.paneEnabled)
   useEffect(() => runtime.retain(), [runtime])
   const label = statusLabel(t, frame, connected)
-  const portrait = <span className="bl-companion-portrait">
-    <Art art={petArt.avatar} frame={frame} />
-  </span>
   return <>
     <style>{companionCSS}</style>
-    <Tip label={label} side={position === 'composer' ? 'top' : 'bottom'}>
-      <button type="button" className={'bl-companion-avatar bl-companion-avatar-' + position + ' bl-companion-is-' + frame.activity + ' ' + modeClass(frame) +
-        (frame.swing ? ' bl-companion-swing' : '')}
-        style={{
-          '--bl-companion-top': y + 'px',
-          '--bl-companion-horizontal': x + 'px',
-        } as CSSProperties}
+    <Tip label={label} side={side}>
+      <button type="button" className={className(frame)}
+        style={{ '--bl-companion-top': y + 'px', '--bl-companion-horizontal': x + 'px' } as CSSProperties}
         aria-label={name + ' · ' + label} aria-expanded={paneEnabled ? open : undefined}
-        onPointerMove={event => pointerHalf(event, runtime.clock.point)}
-        onPointerLeave={() => runtime.clock.point(undefined)}
-        onClick={runtime.toggle}>
-        {position === 'top' ? <span className="bl-companion-ring-wrap">
-          <svg className="bl-companion-ring" viewBox="0 0 52 52" aria-hidden="true">
-            <circle cx="26" cy="26" r="24" />
-          </svg>
-          {portrait}
-        </span> : portrait}
-        <span className="bl-companion-avatar-caption"><span>{name}</span><StatusDot frame={frame} connected={connected} /></span>
+        onPointerMove={runtime.clock.wake} onClick={runtime.toggle}>
+        {children(frame, connected)}
       </button>
     </Tip>
   </>
 }
 
-// The pointing half-body from the opening page, drawn without face patches.
+export function Avatar({ runtime, name, position, x, y }: {
+  runtime: CompanionRuntime; name: string; position: Exclude<AvatarMode, 'figure'>; x: number; y: number
+}) {
+  return <FloatingTrigger runtime={runtime} name={name} x={x} y={y} side={position === 'composer' ? 'top' : 'bottom'}
+    className={frame => 'bl-companion-avatar bl-companion-avatar-' + position + ' bl-companion-is-' + frame.activity + ' ' + modeClass(frame) + (frame.swing ? ' bl-companion-swing' : '')}>
+    {(frame, connected) => {
+      const portrait = <span className="bl-companion-portrait"><Art art={petArt.avatar} frame={frame} /></span>
+      return <>
+        {position === 'top' ? <span className="bl-companion-ring-wrap">
+          <svg className="bl-companion-ring" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /></svg>
+          {portrait}
+        </span> : portrait}
+        <span className="bl-companion-avatar-caption"><span>{name}</span><StatusDot frame={frame} connected={connected} /></span>
+      </>
+    }}
+  </FloatingTrigger>
+}
+
 const figureArt: PetArtLayer = { width: 840, height: 840, base: hero, patches: {}, images: {} }
 
 export function Figure({ runtime, name, x, y }: { runtime: CompanionRuntime; name: string; x: number; y: number }) {
-  const t = usePluginI18n(PLUGIN_ID)
-  const connected = useValue(host.state.gateway) === 'open'
-  const frame = useValue(runtime.frame)
-  const open = useValue(runtime.visible)
-  const paneEnabled = useValue(runtime.paneEnabled)
-  useEffect(() => runtime.retain(), [runtime])
-  const label = statusLabel(t, frame, connected)
-  return <>
-    <style>{companionCSS}</style>
-    <Tip label={label} side="left">
-      <button type="button" className={'bl-companion-figure ' + modeClass(frame)}
-        style={{ '--bl-companion-top': y + 'px', '--bl-companion-horizontal': x + 'px' } as CSSProperties}
-        aria-label={name + ' · ' + label} aria-expanded={paneEnabled ? open : undefined}
-        onPointerMove={event => pointerHalf(event, runtime.clock.point)}
-        onPointerLeave={() => runtime.clock.point(undefined)}
-        onClick={runtime.toggle}>
-        <span className="bl-companion-figure-card" aria-hidden="true"><span>FIG. 02</span></span>
-        <span className="bl-companion-figure-art">
-          <Art art={figureArt} frame={frame} />
-        </span>
-        <span className="bl-companion-avatar-caption bl-companion-figure-caption">
-          <span>{name}</span><StatusDot frame={frame} connected={connected} />
-        </span>
-      </button>
-    </Tip>
-  </>
+  return <FloatingTrigger runtime={runtime} name={name} x={x} y={y} side="left"
+    className={frame => 'bl-companion-figure ' + modeClass(frame)}>
+    {(frame, connected) => <>
+      <span className="bl-companion-figure-card" aria-hidden="true"><span>FIG. 02</span></span>
+      <span className="bl-companion-figure-art"><Art art={figureArt} frame={frame} /></span>
+      <span className="bl-companion-avatar-caption bl-companion-figure-caption">
+        <span>{name}</span><StatusDot frame={frame} connected={connected} />
+      </span>
+    </>}
+  </FloatingTrigger>
 }
 
 function CompanionNameEditor({ name, onRename }: { name: string; onRename: (name: string) => void }) {
@@ -351,7 +308,7 @@ export function CompanionPane({ runtime, name, onRename, onReturn, quotaStore }:
       <div className="bl-companion-camera">
         <button ref={stageRef} type="button" className="bl-companion-stage" aria-label={name + ' · ' + label}
           onClick={runtime.clock.press}
-          onPointerMove={event => pointerHalf(event, runtime.clock.point)} onPointerLeave={() => runtime.clock.point(undefined)}>
+          onPointerMove={runtime.clock.wake}>
           <span className="bl-companion-fig" aria-hidden="true">FIG. 02</span>
           <span className="bl-companion-vc bl-companion-vc-bl" aria-hidden="true" />
           <span className="bl-companion-vc bl-companion-vc-br" aria-hidden="true" />

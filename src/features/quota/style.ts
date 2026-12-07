@@ -59,6 +59,7 @@ export const quotaCSS = [
   `.bl-quota-pill:hover{color:var(--bl-quota-blue)}`,
   `.bl-quota-pill:focus-visible{outline:2px solid var(--dt-ring);outline-offset:2px}`,
   `.bl-quota-pill-sep{opacity:.45}`,
+  `.bl-quota-popover{width:min(308px,calc(100vw - 16px));box-sizing:border-box;padding:12px;border-radius:${radius.card}px;border:1px solid var(--dt-border);background:light-dark(#FBFAF7,#1A1B1F);backdrop-filter:none;box-shadow:0 10px 28px rgba(0,0,0,.14)}`,
   `@keyframes bl-quota-spin{to{transform:rotate(360deg)}}`,
   `@keyframes bl-quota-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}`,
   `@media (prefers-reduced-motion:reduce){.bl-quota-refresh-spin svg,.bl-quota-skel-bar{animation:none}}`,

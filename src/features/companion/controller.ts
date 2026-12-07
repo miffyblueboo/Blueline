@@ -1,20 +1,19 @@
 import type { RpcEvent } from '@hermes/plugin-sdk'
 import { appendRateSample, rateWindow, recentSamples, sampleRate, type RateSample } from '../../shared/rate'
 import { activityState, doneDelay, initialActivity, sleepDelay } from './activity'
-import { createEngine, type Gaze, type Motion, type Patch } from './engine'
+import { createEngine, type Motion } from './engine'
 
 type Focus = { sessionId: string | null; connectionId: string | null; profile: string | null }
 
 type Options = {
-  hasPatch: (patch: Patch) => boolean
   now: () => number
   random: () => number
   timeout: (callback: () => void, delay: number) => () => void
   publish: (state: CompanionFrame) => void
 }
 
-export function createCompanionClock({ hasPatch, now, random, timeout, publish }: Options) {
-  const engine = createEngine(hasPatch, random)
+export function createCompanionClock({ now, random, timeout, publish }: Options) {
+  const engine = createEngine(random)
   let focus: Focus | undefined
   let hostBusy: boolean | undefined
   let current = initialActivity
@@ -22,7 +21,6 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
   let mode: Motion = 'off'
   let pane = false
   let seated = false
-  let hover: Gaze | undefined
   let samples: RateSample[] = []
   let restingAt = Infinity
   let cancel: (() => void) | undefined
@@ -42,8 +40,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
   }
 
   function render(at: number) {
-    const frame = engine.frame(running ? hover : undefined)
-    const { next, ...layers } = frame
+    const { next, ...layers } = engine.frame()
     const rate = Math.round(clockRate(at))
     const snapshot = { ...layers, activity: current.phase, running, motion: mode, reaction, click, rate }
     const key = JSON.stringify(snapshot)
@@ -66,7 +63,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
       if (time >= restingAt) {
         apply(activityState(current, { type: current.phase === 'done' ? 'done-timeout' : 'idle-timeout' }), time)
       } else {
-        engine.advance(time, clockRate(time))
+        engine.advance(time)
         render(time)
       }
     }, Math.max(1, due - at))
@@ -80,7 +77,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
     if (next.phase !== current.phase) {
       const entered = running && mode === 'full' && (next.phase === 'done' || next.phase === 'attention')
       reaction = entered ? reaction + 1 : 0
-      engine.reset(next.phase, mode, running ? at : Infinity, pane, clockRate(at), seated)
+      engine.reset(next.phase, mode, running ? at : Infinity, seated)
     }
     if (next.phase !== current.phase || next.activity !== current.activity) {
       current = next
@@ -94,10 +91,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
   function setEnvironment(active: boolean, motion: Motion, panelVisible: boolean, seatedAvatar = false) {
     if (running === active && mode === motion && pane === panelVisible && seated === seatedAvatar) return
     const at = now()
-    if (running !== active) {
-      hover = undefined
-      samples = []
-    }
+    if (running !== active) samples = []
     const reset = running !== active || mode !== motion
     running = active
     mode = motion
@@ -108,7 +102,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
       resetRest(at)
     }
     // Retain the animation frame while paused and restart the timers when returning.
-    if (active || mode === 'off') engine.reset(current.phase, mode, active ? at : Infinity, pane, clockRate(at), seated)
+    if (active || mode === 'off') engine.reset(current.phase, mode, active ? at : Infinity, seated)
     render(at)
   }
 
@@ -121,7 +115,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
       samples = []
       reaction = click = 0
       resetRest(at)
-      engine.reset(current.phase, mode, running ? at : Infinity, pane, 0, seated)
+      engine.reset(current.phase, mode, running ? at : Infinity, seated)
     }
     // The terminal event is delivered before the host's stores finish
     // updating. Do not interpret their unchanged busy level as a new turn.
@@ -145,10 +139,9 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
     apply(next, at)
   }
 
-  function point(gaze: Gaze | undefined) {
-    if (!running || gaze === hover) return
-    hover = gaze
-    apply(gaze ? activityState(current, { type: 'activity' }) : current, now())
+  function wake() {
+    if (!running) return
+    apply(activityState(current, { type: 'activity' }), now())
   }
 
   function press() {
@@ -157,7 +150,7 @@ export function createCompanionClock({ hasPatch, now, random, timeout, publish }
     apply(activityState(current, { type: 'activity' }), now())
   }
 
-  return { setEnvironment, updateFocus, event, point, press }
+  return { setEnvironment, updateFocus, event, wake, press }
 }
 
 export type CompanionFrame = Omit<ReturnType<ReturnType<typeof createEngine>['frame']>, 'next'> & {

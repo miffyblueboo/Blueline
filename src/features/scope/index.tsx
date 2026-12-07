@@ -2,7 +2,7 @@ import { STATUSBAR_AREAS, host, usePluginI18n, useTheme, useValue, type PluginCo
 import { useEffect, useRef } from 'react'
 import { subscribeGatewayEvent } from '../../shared/events'
 import { PLUGIN_ID, type BluelineMessages } from '../../shared/i18n'
-import { scheduleMotion } from '../../shared/motion'
+import { prefersReducedMotion, scheduleMotion, watchMotionEnv } from '../../shared/motion'
 import type { Settings, SettingsValues } from '../../shared/settings'
 import { createScopeDriver } from './driver'
 import { drawScope, graphHeight, graphWidth } from './paint'
@@ -36,7 +36,6 @@ function Scope({ ctx, sessionId, connection, motion, gain }: {
   config.current = { motion, gain }
 
   useEffect(() => {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const engine = createScopeDriver({
       sessionId, now: () => performance.now(), schedule: scheduleMotion, timeout: ctx.setTimeout,
       paint(frame, time, flat) {
@@ -45,20 +44,17 @@ function Scope({ ctx, sessionId, connection, motion, gain }: {
       },
     })
     driver.current = engine
-    const configure = () => engine.configure({ ...config.current, osReduced: reduced.matches })
-    const repaint = () => { engine.repaint() }
-    reduced.addEventListener('change', configure)
-    window.addEventListener('focus', repaint)
-    document.addEventListener('visibilitychange', repaint)
+    const stopEnv = watchMotionEnv(() => {
+      engine.configure({ ...config.current, osReduced: prefersReducedMotion() })
+      engine.repaint()
+    })
     const disposers = sessionId ? eventTypes.map(type => subscribeGatewayEvent(ctx, type, event => {
       if (host.state.focusedSessionId.get() === sessionId && (!event.connectionId || event.connectionId === connection)) {
         engine.handle(event)
       }
     }, type === 'thinking.delta' || type === 'reasoning.delta' ? 100 : 0)) : []
     return () => {
-      reduced.removeEventListener('change', configure)
-      window.removeEventListener('focus', repaint)
-      document.removeEventListener('visibilitychange', repaint)
+      stopEnv()
       for (const dispose of disposers) dispose()
       engine.dispose()
       driver.current = null

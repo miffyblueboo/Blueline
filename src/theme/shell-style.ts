@@ -69,6 +69,8 @@ const railCSS =
 const sa = `:root:root ${sb} .portal-section-header>.portal-section-action`
 const mh = `${sb} [role='group']:has(>.portal-machine-row)`
 
+const mhBg = 'light-dark(rgba(27,29,35,.075),rgba(236,232,223,.07))'
+const mhHover = 'light-dark(rgba(43,84,214,.11),rgba(110,143,240,.14))'
 const sidebarStaticCSS =
   `${sb} .portal-sidebar-wordmark{font-family:"Blueline Serif",Georgia,serif}` +
   `:root:root ${sb} .portal-sidebar-search-toggle{border:1.5px solid ${v('edge')};border-radius:calc(var(--bl-radius-inline) - 2px)}` +
@@ -81,8 +83,8 @@ const sidebarStaticCSS =
   `${sa} svg{width:1.125rem;height:1.125rem}` +
   `${sa}:hover{color:${v('cobalt')}}` +
   `${sb} .portal-section-scroll>:has(>[role='group']>.portal-machine-row){outline:1.5px dashed ${v('edge')};outline-offset:-1.5px}` +
-  `${mh}{--portal-machine-head-state:light-dark(rgba(27,29,35,.075),rgba(236,232,223,.07));background-color:light-dark(rgba(27,29,35,.075),rgba(236,232,223,.07));box-shadow:inset 0 0 0 1.5px ${v('edge')}}` +
-  `:root:root:root:root ${mh}:hover{--portal-machine-head-state:light-dark(rgba(43,84,214,.11),rgba(110,143,240,.14));background-color:light-dark(rgba(43,84,214,.11),rgba(110,143,240,.14))}` +
+  `${mh}{--portal-machine-head-state:${mhBg};background-color:${mhBg};box-shadow:inset 0 0 0 1.5px ${v('edge')}}` +
+  `:root:root:root:root ${mh}:hover{--portal-machine-head-state:${mhHover};background-color:${mhHover}}` +
   `${sb} .portal-machine-status,${sb} .portal-session-meta{font-family:${mono}}` +
   `${sb} [role='group'][aria-current='true']{--portal-sidebar-agent-shadow:inset 0 0 0 1.5px ${v('edge')},3px 3px 0 ${v('cobalt')}}` +
   `${sb} :has(>.portal-agent-outline) .portal-agent-avatar{box-shadow:0 0 0 1.5px ${v('edge')}}` +

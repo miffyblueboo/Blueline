@@ -15,8 +15,8 @@ import {
   type ModelPreset, type NormalizedCatalog, type RawModelOptions,
 } from './presets'
 
+import type { DraftSwitch } from './index'
 import { applyPick } from './switch'
-import type { DraftSwitch } from './draft-switch'
 
 // One chat can remount its popover while a gateway reply is still in flight.
 const latestSwitch = new Map<string, symbol>()
@@ -272,7 +272,7 @@ export function ContextCard({
         return requestGateway(method, params)
       },
       publish: setLiveEffort,
-      reportError: error => host.notifyError(error, ctx.i18n.t('effort.error'), { id: 'blueline-effort' }),
+      reportError: error => host.notifyError(error, ctx.i18n.t('metrics.effortError'), { id: 'blueline-effort' }),
     })
     effortCtrl.current = controller
     const belongs = (event: RpcEvent) =>
@@ -343,14 +343,7 @@ export function ContextCard({
           (owner?.profile ?? host.state.profile.get() ?? 'default') === activeProfile
       }
       const scope = { session_id: sessionId, profile: activeProfile }
-      const ambient = activeConn === connectionId && activeProfile === profile
-      const canonical = ambient ? host.getGateway?.()?.sessionWire === 'canonical'
-        : (await requestGateway<{ desktop_protocol?: string }>('session.info', scope)
-          .catch((error: { code?: number }) => {
-            if (error?.code !== -32601) throw error
-            return { desktop_protocol: undefined }
-          })).desktop_protocol === 'hermes-gateway-v1'
-      const result = await applyPick(requestGateway, scope, { model, provider, effort }, canonical, current,
+      const result = await applyPick(requestGateway, scope, { model, provider, effort }, true, current,
         confirmed ? { token } : undefined)
       if (!current()) return
       if (result.status === 'confirm') {
@@ -380,7 +373,7 @@ export function ContextCard({
       void effortCtrl.current.commit(level)
     } else if (!sessionId && !host.state.focusedStoredSessionId.get()) {
       if (host.composer.submit('new', '/reasoning ' + level)) setDraftEffort(level)
-      else setStatusNote(t('effort.error'))
+      else setStatusNote(t('metrics.effortError'))
     }
   }
 

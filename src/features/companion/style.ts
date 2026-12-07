@@ -85,7 +85,6 @@ export const companionCSS = tubeCSS + `
 .bl-companion-bd-file-toggle{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;padding:0;border:0;background:transparent;color:var(--ui-text-secondary);font:11px/1.4 var(--dt-font-mono,monospace);cursor:pointer}
 .bl-companion-bd-file-toggle:hover{color:var(--bl-companion-blue)}
 .bl-companion-bd-file-toggle-left{display:inline-flex;align-items:center;gap:4px}
-.bl-companion-bd-subhead{font-size:10px;color:var(--ui-text-secondary)}
 .bl-companion-ctx-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:6px;border-top:1px dashed color-mix(in srgb,var(--dt-border) 82%,transparent)}
 .bl-companion-compress{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:${radius.pill}px;border:1px solid color-mix(in srgb,var(--bl-companion-blue) 40%,var(--dt-border));background:color-mix(in srgb,var(--bl-companion-blue) 7%,transparent);color:var(--bl-companion-blue);font:600 10.5px/1.35 var(--dt-font-mono,monospace);cursor:pointer;transition:background 140ms ease,border-color 140ms ease,opacity 140ms ease}
 .bl-companion-compress:hover:not(:disabled){border-color:var(--bl-companion-blue);background:color-mix(in srgb,var(--bl-companion-blue) 13%,transparent)}
@@ -106,7 +105,6 @@ export const companionCSS = tubeCSS + `
 .bl-companion-reduced .bl-companion-spinner,.bl-companion-off .bl-companion-spinner,.bl-companion-reduced .bl-companion-shimmer,.bl-companion-off .bl-companion-shimmer{animation:none}
 .bl-companion-chips{display:flex;flex-wrap:wrap;gap:5px}
 .bl-companion-chip{display:inline-flex;align-items:center;max-width:100%;padding:2px 8px;border-radius:${radius.pill}px;border:1px solid var(--dt-border);background:light-dark(rgba(234,231,224,.55),rgba(255,255,255,.04));font:11px/1.45 var(--dt-font-mono,monospace);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bl-companion-chip-accent{border-color:color-mix(in srgb,var(--bl-companion-blue) 42%,var(--dt-border));color:var(--bl-companion-blue)}
 .bl-companion-files{display:grid;gap:5px;margin:0;padding:0;list-style:none}
 .bl-companion-files li{display:flex;align-items:center;gap:6px;min-width:0;font:11px/1.4 var(--dt-font-mono,monospace)}
 .bl-companion-kind{flex:0 0 auto;padding:1px 6px;border-radius:${radius.pill}px;font-size:9.5px;font-weight:600}
@@ -123,18 +121,14 @@ export const companionCSS = tubeCSS + `
 .bl-companion-art{pointer-events:none}
 .bl-companion-art img{position:absolute;user-select:none}
 .bl-companion-base{inset:0;width:100%;height:100%}
-.bl-companion-patch{opacity:0;transition:opacity 80ms linear}
-.bl-companion-active-patch{opacity:1}
 .bl-companion-portrait .bl-companion-art{overflow:hidden;border-radius:inherit}
-.bl-companion-breath,.bl-companion-sway,.bl-companion-panel-action{transform-origin:center bottom}
+.bl-companion-breath,.bl-companion-sway{transform-origin:center bottom}
 .bl-companion-click-action{transform-origin:50% 82%}
 .bl-companion-full .bl-companion-breath{animation:bl-companion-breathe var(--bl-companion-breath,4s) ease-in-out infinite}
 .bl-companion-full .bl-companion-sway{animation:bl-companion-sway 7s ease-in-out infinite}
 .bl-companion-full .bl-companion-click-action{animation:var(--bl-companion-click) 1250ms cubic-bezier(.25,.9,.3,1)}
 .bl-companion-full .bl-companion-done-action{animation:bl-companion-hop 300ms ease-out}
 .bl-companion-full .bl-companion-attention-action{animation:bl-companion-shake 200ms ease-in-out}
-.bl-companion-full .bl-companion-stretch{animation:bl-companion-stretch 900ms ease-in-out}
-.bl-companion-full .bl-companion-tilt{animation:bl-companion-tilt 1.7s ease-in-out}
 .bl-companion-ornament{position:absolute;right:4%;top:4%;width:26%;height:26%;pointer-events:none;color:var(--bl-companion-accent);overflow:visible;z-index:3}
 .bl-companion-stage .bl-companion-ornament{right:5%;top:15%;width:20%;height:17%}
 .bl-companion-orn-cloud{animation:bl-companion-cloud-bob 2.2s ease-in-out infinite}
@@ -146,11 +140,6 @@ export const companionCSS = tubeCSS + `
 .bl-companion-star-main{transform-box:fill-box;transform-origin:center;animation:bl-companion-star-main 1.45s ease-out both}
 .bl-companion-star-sub{transform-box:fill-box;transform-origin:center;animation:bl-companion-star-sub 1.45s ease-out both}
 .bl-companion-star-dot{transform-box:fill-box;transform-origin:center;animation:bl-companion-star-sub 1.45s ease-out 180ms both}
-.bl-companion-click-fx{position:absolute;left:7%;top:16%;width:16%;height:16%;pointer-events:none;overflow:visible;z-index:3}
-.bl-companion-note-a{transform-box:fill-box;transform-origin:center;animation:bl-companion-fx-float 1200ms ease-out both}
-.bl-companion-heart-a{transform-box:fill-box;transform-origin:center;animation:bl-companion-fx-heart 1200ms ease-out both}
-.bl-companion-fx-curious{transform-origin:center bottom;animation:bl-companion-fx-curious 1200ms cubic-bezier(.22,1.1,.36,1) both}
-.bl-companion-fx-cheer{transform-origin:center bottom;animation:bl-companion-fx-burst 1150ms ease-out both}
 .bl-companion-sweat{top:24%;animation:bl-companion-sweat 1.5s ease-in infinite}
 .bl-companion-z{font:italic 15px Georgia,serif;animation:bl-companion-z 4.8s linear infinite}
 .bl-companion-z-small{font-size:10px;animation-delay:-2.4s}
@@ -159,8 +148,6 @@ export const companionCSS = tubeCSS + `
 @keyframes bl-companion-breathe{0%,100%{transform:translateY(0) scaleY(1)}50%{transform:translateY(-1px) scaleY(1.006)}}
 @keyframes bl-companion-swing{0%,100%{rotate:0deg}12.5%,62.5%{rotate:-1.2deg}37.5%,87.5%{rotate:1.2deg}}
 @keyframes bl-companion-sway{0%,100%{transform:rotate(calc(-1 * var(--bl-companion-sway)))}50%{transform:rotate(var(--bl-companion-sway))}}
-@keyframes bl-companion-face-click{0%{opacity:0}12%,76%{opacity:1}100%{opacity:0}}
-@keyframes bl-companion-eye-gleam{0%,100%{transform:scale(.7)}24%,64%{transform:scale(1.14)}44%{transform:scale(.92)}}
 @keyframes bl-companion-click-wink{0%,100%{transform:rotate(0deg) translateY(0)}22%,68%{transform:rotate(2.1deg) translateY(-1.5px)}}
 @keyframes bl-companion-click-blush{0%,100%{transform:rotate(0deg) translateY(0)}24%,70%{transform:rotate(-1.6deg) translateY(2px)}}
 @keyframes bl-companion-click-surprise{0%,100%{transform:rotate(0deg) translateY(0)}18%{transform:rotate(1.7deg) translateY(-2.4px)}64%{transform:rotate(1.4deg) translateY(-1.6px)}}
@@ -171,14 +158,8 @@ export const companionCSS = tubeCSS + `
 @keyframes bl-companion-pen-trail{0%{stroke-dashoffset:24;opacity:.35}58%{stroke-dashoffset:2;opacity:1}100%{stroke-dashoffset:-22;opacity:.2}}
 @keyframes bl-companion-star-main{0%{transform:scale(.35) rotate(-18deg);opacity:0}24%{transform:scale(1.16) rotate(10deg);opacity:1}52%{transform:scale(.86) rotate(2deg);opacity:.78}76%{transform:scale(1.08) rotate(14deg);opacity:1}100%{transform:scale(.55) rotate(24deg);opacity:0}}
 @keyframes bl-companion-star-sub{0%{transform:scale(.3) rotate(15deg);opacity:0}34%{transform:scale(.75) rotate(-6deg);opacity:.65}60%{transform:scale(1.14) rotate(-16deg);opacity:1}82%{transform:scale(.82) rotate(-4deg);opacity:.7}100%{transform:scale(.4) rotate(8deg);opacity:0}}
-@keyframes bl-companion-fx-float{0%{opacity:0;transform:translate(3px,6px) scale(.6) rotate(-8deg)}20%{opacity:1;transform:translate(0,0) scale(1.04) rotate(3deg)}76%{opacity:.92;transform:translate(-2px,-7px) scale(1) rotate(-4deg)}100%{opacity:0;transform:translate(-4px,-12px) scale(.86) rotate(-8deg)}}
-@keyframes bl-companion-fx-heart{0%{opacity:0;transform:translateY(7px) scale(.55) rotate(-6deg)}22%{opacity:1;transform:translateY(-1px) scale(1.1) rotate(4deg)}74%{opacity:.92;transform:translateY(-8px) scale(.98) rotate(-3deg)}100%{opacity:0;transform:translateY(-14px) scale(.82) rotate(2deg)}}
-@keyframes bl-companion-fx-curious{0%{opacity:0;transform:translateY(6px) scale(.5) rotate(-12deg)}22%{opacity:1;transform:translateY(-2px) scale(1.06) rotate(5deg)}74%{opacity:.95;transform:translateY(-4px) scale(1) rotate(2deg)}100%{opacity:0;transform:translateY(-8px) scale(.88) rotate(6deg)}}
-@keyframes bl-companion-fx-burst{0%{opacity:0;transform:scale(.45)}20%{opacity:1;transform:scale(1.06)}72%{opacity:.9;transform:scale(1.02)}100%{opacity:0;transform:scale(1.14)}}
 @keyframes bl-companion-hop{38%{transform:translateY(-4px)}}
 @keyframes bl-companion-shake{20%,60%{transform:rotate(-1.5deg)}40%,80%{transform:rotate(1.5deg)}}
-@keyframes bl-companion-stretch{50%{transform:translateY(-3px) scaleY(1.02)}}
-@keyframes bl-companion-tilt{15%,85%{transform:rotate(var(--bl-companion-tilt))}}
 @keyframes bl-companion-pulse{50%{opacity:.45}}
 @keyframes bl-companion-ring-spin{to{transform:rotate(360deg)}}
 @keyframes bl-companion-ring-pulse{0%,100%{transform:scale(1);opacity:.95}50%{transform:scale(1.05);opacity:.45}}
@@ -196,7 +177,6 @@ export const companionCSS = tubeCSS + `
 @keyframes bl-companion-enter{from{opacity:0;scale:.7}}
 button.bl-companion-stage{display:block;aspect-ratio:1;padding:0;font:inherit;color:inherit;cursor:pointer}
 button.bl-companion-stage:focus-visible{outline:2px solid var(--dt-ring);outline-offset:3px}
-.bl-companion-pane .bl-companion-sweat{display:none}
 .bl-companion-rename{padding:0 4px;border:0;border-radius:${radius.control}px;background:none;font:inherit;color:inherit;cursor:text}
 .bl-companion-rename:hover,.bl-companion-rename:focus-visible{background:var(--theme-accent,var(--ui-bg-tertiary));outline:none}
 .bl-companion-name-input{width:9em;padding:0 4px;border:0;border-bottom:1px dashed var(--bl-companion-blue);border-radius:${radius.control}px ${radius.control}px 0 0;background:transparent;font:inherit;color:inherit;text-align:center;outline:none}

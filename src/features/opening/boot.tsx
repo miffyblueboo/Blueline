@@ -1,21 +1,13 @@
-import {
-  TITLEBAR_AREAS, host, usePluginI18n, useTheme, useValue,
-  type PluginContext,
-} from '@hermes/plugin-sdk'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { live2dLayers, type Live2DLayer } from '../../assets'
+import { TITLEBAR_AREAS, host, usePluginI18n, useTheme, useValue, type PluginContext } from '@hermes/plugin-sdk'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { PLUGIN_ID } from '../../shared/i18n'
 import { scheduleMotion } from '../../shared/motion'
 import { radius } from '../../shared/radius'
 import type { Settings } from '../../shared/settings'
+import { Live2DRig, paintRig, type RigRefs } from '../companion/rig'
 import { shouldShowBootSplash } from './timeline'
 
-const MIN_SHOW_FULL_MS = 1_100
-const MIN_SHOW_SHORT_MS = 500
-const CONNECTED_HOLD_MS = 450
-const EXIT_FADE_MS = 580
-const SAFETY_TIMEOUT_MS = 8_500
-
+const MIN_SHOW_FULL_MS = 1_100, MIN_SHOW_SHORT_MS = 500, CONNECTED_HOLD_MS = 450, EXIT_FADE_MS = 580, SAFETY_TIMEOUT_MS = 8_500
 type BootStage = 'live' | 'connected' | 'exiting' | 'done'
 
 const bootCSS = `
@@ -49,42 +41,9 @@ const bootCSS = `
 @keyframes bl-boot-slide{0%{left:-45%;width:42%}50%{left:32%;width:52%}100%{left:105%;width:38%}}
 `
 
-function BootImg({ layer }: { layer: Live2DLayer }) {
-  return <image href={layer.src} x={layer.x} y={layer.y} width={layer.w} height={layer.h} preserveAspectRatio="none" />
-}
-
-interface BootRigRefs {
-  body: SVGGElement | null
-  head: SVGGElement | null
-  hairL: SVGGElement | null
-  hairR: SVGGElement | null
-  bangs: SVGGElement | null
-  pathL: SVGPathElement | null
-  pathR: SVGPathElement | null
-  upperL: SVGGElement | null
-  upperR: SVGGElement | null
-  lowerL: SVGGElement | null
-  lowerR: SVGGElement | null
-  smileL: SVGPathElement | null
-  smileR: SVGPathElement | null
-  blushL: SVGEllipseElement | null
-  blushR: SVGEllipseElement | null
-  mouth: SVGPathElement | null
-  star: SVGGElement | null
-}
-
-function BootSplashInner({
-  mode,
-  motion,
-  name,
-  onDone,
-}: {
-  mode: 'full' | 'short'
-  motion: 'full' | 'reduced'
-  name: string
-  onDone: () => void
+function BootSplashInner({ mode, motion, name, onDone }: {
+  mode: 'full' | 'short'; motion: 'full' | 'reduced'; name: string; onDone: () => void
 }) {
-  const id = useId()
   const t = usePluginI18n(PLUGIN_ID)
   const { renderedMode } = useTheme()
   const gateway = useValue(host.state.gateway)
@@ -93,140 +52,78 @@ function BootSplashInner({
   const overlayRef = useRef<HTMLDivElement>(null)
   const connectedRef = useRef(false)
   connectedRef.current = stage === 'connected' || stage === 'exiting'
+  const rig = useRef<RigRefs>({})
 
-  // Promote our own overlay into the browser Top Layer (popover="manual") so it
-  // escapes titlebar's z-70 stacking context and cleanly covers CONNECTING (z-1200)
-  // without touching host DOM or stealing focus/pointer events.
   useLayoutEffect(() => {
     const el = overlayRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null
     if (!el || typeof el.showPopover !== 'function') return
     el.setAttribute('popover', 'manual')
     try { el.showPopover() } catch { /* already open */ }
-    return () => {
-      try { el.hidePopover?.() } catch { /* already closed */ }
-    }
+    return () => { try { el.hidePopover?.() } catch { /* already closed */ } }
   }, [])
 
-  const rig = useRef<BootRigRefs>({
-    body: null, head: null, hairL: null, hairR: null, bangs: null,
-    pathL: null, pathR: null, upperL: null, upperR: null, lowerL: null, lowerR: null,
-    smileL: null, smileR: null, blushL: null, blushR: null, mouth: null, star: null,
-  })
-
-  // Safety cap: never block Hermes error or slow-setup recovery UI
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setStage(prev => (prev === 'live' ? 'exiting' : prev))
-    }, SAFETY_TIMEOUT_MS)
+    const timer = window.setTimeout(() => setStage(prev => (prev === 'live' ? 'exiting' : prev)), SAFETY_TIMEOUT_MS)
     return () => window.clearTimeout(timer)
   }, [])
 
-  // Advance from live -> connected (or straight to exiting on error)
   useEffect(() => {
     if (stage !== 'live') return
-    if (gateway === 'error') {
-      setStage('exiting')
-      return
-    }
+    if (gateway === 'error') { setStage('exiting'); return }
     if (gateway !== 'open') return
     const minShow = mode === 'short' || motion === 'reduced' ? MIN_SHOW_SHORT_MS : MIN_SHOW_FULL_MS
-    const wait = Math.max(0, mountedAt + minShow - Date.now())
-    const timer = window.setTimeout(() => setStage('connected'), wait)
+    const timer = window.setTimeout(() => setStage('connected'), Math.max(0, mountedAt + minShow - Date.now()))
     return () => window.clearTimeout(timer)
   }, [gateway, mode, motion, mountedAt, stage])
 
-  // connected -> exiting -> done
   useEffect(() => {
     if (stage === 'connected') {
       const timer = window.setTimeout(() => setStage('exiting'), CONNECTED_HOLD_MS)
       return () => window.clearTimeout(timer)
     }
     if (stage === 'exiting') {
-      const timer = window.setTimeout(() => {
-        setStage('done')
-        onDone()
-      }, EXIT_FADE_MS)
+      const timer = window.setTimeout(() => { setStage('done'); onDone() }, EXIT_FADE_MS)
       return () => window.clearTimeout(timer)
     }
   }, [stage, onDone])
 
-  // 60fps Live2D Miffy wake-up -> gentle blink -> happy greeting smile on connect!
   useEffect(() => {
     if (motion !== 'full') return
     let connectedAt: number | null = null
     return scheduleMotion((elapsedMs) => {
-      const r = rig.current
-      if (!r.head) return true
-      const tSec = elapsedMs / 1000
-      const isConn = connectedRef.current
+      if (!rig.current.headGroup) return true
+      const tSec = elapsedMs / 1000, isConn = connectedRef.current
       if (isConn && connectedAt === null) connectedAt = tSec
-      const connSec = connectedAt !== null ? tSec - connectedAt : 0
-
-      const wake = Math.min(1, tSec / 0.72)
-      const easeWake = 1 - Math.pow(1 - wake, 3)
-      const breath = Math.sin(tSec * 1.8)
-      const smile = isConn ? Math.min(1, connSec / 0.24) : 0
-
-      // Gentle blink while connecting
+      const smile = isConn ? Math.min(1, (tSec - (connectedAt ?? tSec)) / 0.24) : 0
+      const wake = Math.min(1, tSec / 0.72), easeWake = 1 - Math.pow(1 - wake, 3), breath = Math.sin(tSec * 1.8)
       let blink = 1
       if (!isConn) {
         const cycle = (tSec + 1.8) % 3.1
-        if (cycle > 2.88) {
-          const bp = (cycle - 2.88) / 0.22
-          blink = Math.abs(bp * 2 - 1)
-        }
+        if (cycle > 2.88) blink = Math.abs(((cycle - 2.88) / 0.22) * 2 - 1)
       }
       const open = (1 - smile) * (0.15 + 0.85 * easeWake) * blink
-
       const headRot = (1 - easeWake) * -5.4 + Math.sin(tSec * 1.4) * 1.7 - smile * 3.5
-      const headY = (1 - easeWake) * 8.8 - breath * 1.5 - smile * 4.4
       const hairSwing = -headRot * 0.55
-
-      r.body?.setAttribute(
-        'transform',
-        `translate(0, ${(-breath * 1.5).toFixed(2)}) translate(282, 480) rotate(${(headRot * 0.25).toFixed(2)}) translate(-282, -480)`,
-      )
-      r.head.setAttribute(
-        'transform',
-        `translate(0, ${headY.toFixed(2)}) translate(282, 336) rotate(${headRot.toFixed(2)}) translate(-282, -336)`,
-      )
-      r.hairL?.setAttribute('transform', `translate(166, 194) rotate(${hairSwing.toFixed(2)}) translate(-166, -194)`)
-      r.hairR?.setAttribute('transform', `translate(398, 194) rotate(${hairSwing.toFixed(2)}) translate(-398, -194)`)
-      r.bangs?.setAttribute('transform', `translate(282, 126) rotate(${(hairSwing * 0.25).toFixed(2)}) translate(-282, -126)`)
-
-      const topCtrl = 224 - 30 * open
-      const botCtrl = 226 + 24 * open
-      r.pathL?.setAttribute('d', open < 0.08 ? 'M232 224 L232 224 Z' : `M196 219 Q232 ${topCtrl.toFixed(1)} 255 219 Q232 ${botCtrl.toFixed(1)} 196 219 Z`)
-      r.pathR?.setAttribute('d', open < 0.08 ? 'M332 224 L332 224 Z' : `M309 219 Q332 ${topCtrl.toFixed(1)} 368 219 Q332 ${botCtrl.toFixed(1)} 309 219 Z`)
-
-      const upperOp = Math.max(0, Math.min(1, (open - 0.12) / 0.28)).toFixed(2)
-      r.upperL?.setAttribute('opacity', upperOp)
-      r.upperR?.setAttribute('opacity', upperOp)
-      r.lowerL?.setAttribute('opacity', upperOp)
-      r.lowerR?.setAttribute('opacity', upperOp)
-
-      const smileOp = Math.max(0, Math.min(1, (0.35 - open) / 0.25)).toFixed(2)
-      r.smileL?.setAttribute('opacity', smileOp)
-      r.smileR?.setAttribute('opacity', smileOp)
-
-      const blushOp = (0.16 + smile * 0.66).toFixed(2)
-      r.blushL?.setAttribute('opacity', blushOp)
-      r.blushR?.setAttribute('opacity', blushOp)
-      r.mouth?.setAttribute('d', smile > 0.3 ? 'M265 289 Q283 301 301 289' : 'M268 290 Q283 292.5 298 290')
-      r.star?.setAttribute('transform', `translate(454, 92) scale(${smile.toFixed(3)}) rotate(${(smile * 20).toFixed(1)})`)
-      r.star?.setAttribute('opacity', smile.toFixed(2))
+      paintRig(rig.current, {
+        bodyX: 0, bodyY: -breath * 1.5, bodyRot: headRot * 0.25, breathScaleY: 1,
+        headX: 0, headY: (1 - easeWake) * 8.8 - breath * 1.5 - smile * 4.4, headRot,
+        turnX: 0, turnY: 0, hairL: hairSwing, hairR: hairSwing, bangsSwing: hairSwing * 0.25, bangsY: 0,
+        gazeX: 0, gazeY: 0, pupilScale: 1,
+        eyeOpenL: open, eyeOpenR: open, eyeSmileL: smile, eyeSmileR: smile,
+        browYL: 0, browYR: 0, browTiltL: 0, browTiltR: 0,
+        blush: 0.16 + smile * 0.66, sparkle: smile * 0.8,
+        mouthOpen: 0, mouthSmile: 0.22 + smile * 0.78, mouthWidth: 1 + smile * 0.08, mouthCat: 0, mouthRound: 0,
+        fxHeart: 0, fxStar: smile, fxBang: 0, fxSleep: 0, elapsed: tSec,
+      })
       return true
     }, { loop: true })
   }, [motion])
 
   if (stage === 'done') return null
-
   const ink = renderedMode === 'dark'
   const vars = {
-    '--bl-boot-bg': ink ? '#111318' : '#F6F5F0',
-    '--bl-boot-ink': ink ? '#ECE9E2' : '#151515',
-    '--bl-boot-muted': ink ? '#95A0B6' : '#6A6760',
-    '--bl-boot-paper': ink ? '#BCC3D2' : '#FBFAF7',
+    '--bl-boot-bg': ink ? '#111318' : '#F6F5F0', '--bl-boot-ink': ink ? '#ECE9E2' : '#151515',
+    '--bl-boot-muted': ink ? '#95A0B6' : '#6A6760', '--bl-boot-paper': ink ? '#BCC3D2' : '#FBFAF7',
     '--bl-boot-accent': ink ? '#6B8FFF' : '#2347C6',
     '--bl-boot-accent-mid': ink ? 'rgba(107,143,255,.46)' : 'rgba(35,71,198,.38)',
     '--bl-boot-accent-soft': ink ? 'rgba(107,143,255,.30)' : 'rgba(35,71,198,.26)',
@@ -234,99 +131,22 @@ function BootSplashInner({
     '--bl-boot-shadow': ink ? 'rgba(0,0,0,.44)' : 'rgba(35,71,198,.12)',
     '--bl-boot-rig-filter': ink ? 'brightness(.95) contrast(1.03)' : 'none',
   } as CSSProperties
-
   const connected = stage === 'connected' || stage === 'exiting'
-  const className =
-    'bl-boot' +
-    (connected ? ' bl-boot-connected' : '') +
-    (stage === 'exiting' ? ' bl-boot-exiting' : '') +
-    (motion === 'reduced' ? ' bl-boot-reduced' : '')
-
-  const clipL = id + '-bl'
-  const clipR = id + '-br'
-  const blushId = id + '-blush'
-  const wakingLabel = t('opening.bootWaking').replace('{name}', name)
+  const className = 'bl-boot' + (connected ? ' bl-boot-connected' : '') + (stage === 'exiting' ? ' bl-boot-exiting' : '') + (motion === 'reduced' ? ' bl-boot-reduced' : '')
 
   return (
     <div ref={overlayRef} className={className} style={vars} aria-hidden="true">
       <style>{bootCSS}</style>
       <div className="bl-boot-grid" />
       <span className="bl-boot-stamp">FIG. 00 · BOOT</span>
-      <span className="bl-boot-corner bl-boot-c-tl" />
-      <span className="bl-boot-corner bl-boot-c-tr" />
-      <span className="bl-boot-corner bl-boot-c-bl" />
-      <span className="bl-boot-corner bl-boot-c-br" />
-
+      {(['tl', 'tr', 'bl', 'br'] as const).map(c => <span key={c} className={'bl-boot-corner bl-boot-c-' + c} />)}
       <div className="bl-boot-center">
-        <div className="bl-boot-frame">
-          <svg viewBox="48 4 468 454" preserveAspectRatio="xMidYMax slice">
-            <defs>
-              <clipPath id={clipL}>
-                <path ref={n => { rig.current.pathL = n }} d="M196 218 Q232 194 256 218 Q232 248 196 218 Z" />
-              </clipPath>
-              <clipPath id={clipR}>
-                <path ref={n => { rig.current.pathR = n }} d="M308 218 Q332 194 368 218 Q332 248 308 218 Z" />
-              </clipPath>
-              <radialGradient id={blushId} cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#FF6F88" stopOpacity="0.62" />
-                <stop offset="62%" stopColor="#FF8CA0" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#FF8CA0" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-
-            <g ref={n => { rig.current.body = n }}>
-              <BootImg layer={live2dLayers.body} />
-            </g>
-            <g ref={n => { rig.current.head = n }}>
-              <BootImg layer={live2dLayers.backCore} />
-              <g ref={n => { rig.current.hairL = n }}><BootImg layer={live2dLayers.hairL} /></g>
-              <g ref={n => { rig.current.hairR = n }}><BootImg layer={live2dLayers.hairR} /></g>
-              <BootImg layer={live2dLayers.earL} />
-              <BootImg layer={live2dLayers.earR} />
-              <BootImg layer={live2dLayers.faceClean} />
-              <ellipse ref={n => { rig.current.blushL = n }} cx="226" cy="256" rx="23" ry="13" fill={`url(#${blushId})`} opacity="0.16" />
-              <ellipse ref={n => { rig.current.blushR = n }} cx="339" cy="256" rx="23" ry="13" fill={`url(#${blushId})`} opacity="0.16" />
-
-              <g clipPath={`url(#${clipL})`}>
-                <rect x="190" y="192" width="76" height="60" fill="#FFFFFF" />
-                <BootImg layer={live2dLayers.irisL} />
-              </g>
-              <g ref={n => { rig.current.lowerL = n }}><BootImg layer={live2dLayers.lashLowerL} /></g>
-              <g ref={n => { rig.current.upperL = n }}><BootImg layer={live2dLayers.lashUpperL} /></g>
-              <path ref={n => { rig.current.smileL = n }} fill="none" stroke="#121215" strokeWidth="3.8" strokeLinecap="round" d="M205 224.5 Q232 206.5 253 225" opacity="0" />
-
-              <g clipPath={`url(#${clipR})`}>
-                <rect x="298" y="192" width="76" height="60" fill="#FFFFFF" />
-                <BootImg layer={live2dLayers.irisR} />
-              </g>
-              <g ref={n => { rig.current.lowerR = n }}><BootImg layer={live2dLayers.lashLowerR} /></g>
-              <g ref={n => { rig.current.upperR = n }}><BootImg layer={live2dLayers.lashUpperR} /></g>
-              <path ref={n => { rig.current.smileR = n }} fill="none" stroke="#121215" strokeWidth="3.8" strokeLinecap="round" d="M359 224.5 Q332 206.5 311 225" opacity="0" />
-
-              <path ref={n => { rig.current.mouth = n }} fill="none" stroke="#151518" strokeWidth="2.3" strokeLinecap="round" d="M268 290 Q283 292.5 298 290" />
-              <path fill="none" stroke="#151518" strokeWidth="4" strokeLinecap="round" d="M204 186 Q228 182.8 250 186" />
-              <path fill="none" stroke="#151518" strokeWidth="4" strokeLinecap="round" d="M313 186 Q337 182.8 359 186" />
-
-              <BootImg layer={live2dLayers.crownHair} />
-              <g ref={n => { rig.current.bangs = n }}><BootImg layer={live2dLayers.frontBangs} /></g>
-            </g>
-
-            <g ref={n => { rig.current.star = n }} transform="translate(454, 92) scale(0)" opacity="0">
-              <path d="M0 -18 L4.2 -4.2 L18 0 L4.2 4.2 L0 18 L-4.2 4.2 L-18 0 L-4.2 -4.2 Z"
-                fill="#2347C6" stroke="#151518" strokeWidth="1.8" strokeLinejoin="round" />
-            </g>
-          </svg>
-        </div>
-
+        <div className="bl-boot-frame"><Live2DRig refs={rig} /></div>
         <div className="bl-boot-bar"><div className="bl-boot-bar-fill" /></div>
-
-        <div className="bl-boot-wordmark">
-          <p className="bl-boot-title">{t('opening.wordmark')}</p>
-        </div>
-
+        <div className="bl-boot-wordmark"><p className="bl-boot-title">{t('opening.wordmark')}</p></div>
         <div className="bl-boot-status">
           <span className="bl-boot-dot" />
-          <span>{connected ? t('opening.bootWelcome') : wakingLabel}</span>
+          <span>{connected ? t('opening.bootWelcome') : t('opening.bootWaking').replace('{name}', name)}</span>
         </div>
       </div>
     </div>
@@ -337,33 +157,19 @@ function BootSplashSlot({ settings, state }: { settings: Settings; state: { comp
   const values = useValue(settings.state)
   const [done, setDone] = useState(() => state.completed)
   const systemReduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false
-  const mode = values['opening.mode']
-  const motion = values.motion
-  if (!shouldShowBootSplash(done || state.completed, mode, motion, systemReduced)) {
-    return null
-  }
-  const name = values['companion.name'] || 'Miffy'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false
+  if (!shouldShowBootSplash(done || state.completed, values['opening.mode'], values.motion, systemReduced)) return null
   return (
     <BootSplashInner
-      mode={mode === 'short' ? 'short' : 'full'}
-      motion={motion === 'reduced' ? 'reduced' : 'full'}
-      name={name}
-      onDone={() => {
-        state.completed = true
-        setDone(true)
-      }}
+      mode={values['opening.mode'] === 'short' ? 'short' : 'full'}
+      motion={values.motion === 'reduced' ? 'reduced' : 'full'}
+      name={values['companion.name'] || 'Miffy'}
+      onDone={() => { state.completed = true; setDone(true) }}
     />
   )
 }
 
 export function registerBootSplash(ctx: PluginContext, { settings }: { settings: Settings }) {
   const state = { completed: false }
-  ctx.register({
-    id: 'boot-splash',
-    area: TITLEBAR_AREAS.center,
-    order: 99,
-    render: () => <BootSplashSlot settings={settings} state={state} />,
-  })
+  ctx.register({ id: 'boot-splash', area: TITLEBAR_AREAS.center, order: 99, render: () => <BootSplashSlot settings={settings} state={state} /> })
 }

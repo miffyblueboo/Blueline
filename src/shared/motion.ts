@@ -30,6 +30,20 @@ export function bindMotionSettings(settings: Settings) {
   }
 }
 
+export function watchMotionEnv(onChange: () => void): () => void {
+  const media = window.matchMedia(reducedMotionQuery)
+  media.addEventListener('change', onChange)
+  document.addEventListener('visibilitychange', onChange)
+  window.addEventListener('blur', onChange)
+  window.addEventListener('focus', onChange)
+  return () => {
+    media.removeEventListener('change', onChange)
+    document.removeEventListener('visibilitychange', onChange)
+    window.removeEventListener('blur', onChange)
+    window.removeEventListener('focus', onChange)
+  }
+}
+
 export function prefersReducedMotion(): boolean {
   return mode === 'off' || (preference ?? window.matchMedia(reducedMotionQuery)).matches
 }

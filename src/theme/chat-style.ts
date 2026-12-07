@@ -140,24 +140,6 @@ pointer-events: none;
 -webkit-mask-repeat: no-repeat;
 mask-repeat: no-repeat;
 }
-${liveThinkingLabel}::before {
-background: var(--bl-balloon-ink);
--webkit-mask-image: ${cloudOutlineMask};
-mask-image: ${cloudOutlineMask};
--webkit-mask-position: center;
-mask-position: center;
--webkit-mask-size: contain;
-mask-size: contain;
-}
-${liveThinkingLabel}::after {
-background: var(--theme-primary);
--webkit-mask-image: ${cloudDotsSpriteMask};
-mask-image: ${cloudDotsSpriteMask};
--webkit-mask-size: 400% 100%;
-mask-size: 400% 100%;
--webkit-mask-position: 100% 0;
-mask-position: 100% 0;
-}
 [role='status'] > span.dither {
 position: relative;
 width: 28px;
@@ -175,6 +157,7 @@ pointer-events: none;
 -webkit-mask-repeat: no-repeat;
 mask-repeat: no-repeat;
 }
+${liveThinkingLabel}::before,
 [role='status'] > span.dither::before {
 background: var(--bl-balloon-ink);
 -webkit-mask-image: ${cloudOutlineMask};
@@ -184,6 +167,7 @@ mask-position: center;
 -webkit-mask-size: contain;
 mask-size: contain;
 }
+${liveThinkingLabel}::after,
 [role='status'] > span.dither::after {
 background: var(--theme-primary);
 -webkit-mask-image: ${cloudDotsSpriteMask};
@@ -222,6 +206,11 @@ const halftoneBg =
   'background-size: 6px 6px;'
 
 const diffCardRules = `
+${msgContent}::before {
+padding-bottom: 6px;
+margin-bottom: 10px;
+background: linear-gradient(var(--theme-primary), var(--theme-primary)) left bottom / 24px 2px no-repeat, linear-gradient(to right, color-mix(in srgb, var(--theme-primary) 45%, transparent), transparent 90%) left bottom / 100% 1px no-repeat;
+}
 ${toolRun},
 ${toolRun} > div.grid {
 grid-template-columns: minmax(0, 1fr);
@@ -428,24 +417,25 @@ border: 1px solid light-dark(#1E1D1B, rgba(236, 233, 226, 0.42));
 color: var(--theme-primary);
 }
 ${toolCard} > div:first-child .text-emerald-600,
-${collapsedDiff} > div:first-child .text-emerald-600 {
-background: #1B3B2B;
-color: #8CF0B8;
-border: 1px solid light-dark(#142D20, rgba(140, 240, 184, 0.30));
+${collapsedDiff} > div:first-child .text-emerald-600,
+${toolCard} > div:first-child .text-rose-600,
+${collapsedDiff} > div:first-child .text-rose-600 {
 border-radius: calc(var(--bl-radius-inline) - 3px);
 padding: 0 5px;
 line-height: 1.5;
 font-weight: 700;
+}
+${toolCard} > div:first-child .text-emerald-600,
+${collapsedDiff} > div:first-child .text-emerald-600 {
+background: #1B3B2B;
+color: #8CF0B8;
+border: 1px solid light-dark(#142D20, rgba(140, 240, 184, 0.30));
 }
 ${toolCard} > div:first-child .text-rose-600,
 ${collapsedDiff} > div:first-child .text-rose-600 {
 background: #471D26;
 color: #FF9CAE;
 border: 1px solid light-dark(#33131A, rgba(255, 156, 174, 0.30));
-border-radius: calc(var(--bl-radius-inline) - 3px);
-padding: 0 5px;
-line-height: 1.5;
-font-weight: 700;
 }
 ${toolCard} > div:last-child > div:has(.border-l-2) {
 padding-block: 4px;
@@ -471,7 +461,8 @@ border-inline-start: 3.5px solid var(--theme-primary);
 font-style: normal;
 color: var(--theme-foreground);
 }
-.composer-human-ai-pair-container .aui-md .group\\/code {
+.composer-human-ai-pair-container .aui-md .group\\/code,
+.composer-human-ai-pair-container .aui-md .aui-md-table {
 width: calc(100% - 3px);
 background: light-dark(#FCFBF8, #1A1B20);
 border: 1.25px solid light-dark(#1E1D1B, #CFCBC1);
@@ -479,11 +470,6 @@ border-radius: calc(var(--bl-radius-inline) + 2px);
 box-shadow: 2px 2px 0 light-dark(#1E1D1B, rgba(236, 233, 226, 0.22));
 }
 .composer-human-ai-pair-container .aui-md .aui-md-table {
-width: calc(100% - 3px);
-background: light-dark(#FCFBF8, #1A1B20);
-border: 1.25px solid light-dark(#1E1D1B, #CFCBC1);
-border-radius: calc(var(--bl-radius-inline) + 2px);
-box-shadow: 2px 2px 0 light-dark(#1E1D1B, rgba(236, 233, 226, 0.22));
 overflow: hidden;
 }
 .composer-human-ai-pair-container .aui-md .aui-md-table thead {
