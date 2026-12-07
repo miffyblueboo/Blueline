@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { feather, floodWhite, image, rgba, threshold } from './asset-image.mjs'
-import { generatePetAssets } from './pet-assets.mjs'
+import { checkPetSources, generatePetAssets } from './pet-assets.mjs'
 
 const file = path => fileURLToPath(new URL('../' + path, import.meta.url))
 const pencil = [157, 187, 232]
@@ -38,6 +38,7 @@ async function encode(path, source, width, limit, sketch = false) {
   throw new Error('Could not fit the WebP budget for ' + path)
 }
 
+await checkPetSources()
 const main = await rgba(sharp(file('art/source/hero-pointing-v3.png')))
 floodWhite(main)
 const sketch = { data: Buffer.from(main.data), info: main.info }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { assertNoNestedHas } from './css-guards.mjs'
 import { loadSource } from './load-source.mjs'
 
 const { palettes } = await loadSource(new URL('../src/theme/palette.ts', import.meta.url))
@@ -33,6 +34,18 @@ for (const [mode, colors] of Object.entries(palettes)) {
   })
 }
 
+test('Portal chat styles restore the bubble, compact composer and proof cards without adding slot selectors', () => {
+  const css = chatStyle('comfortable')
+  assert.match(css, /@container chat-stage \(min-width: 0px\)\s*\{\s*\.composer-human-ai-pair-container \{ --bl-step-indent: 0px; --bl-rail-mark: none; \}/)
+  assert.match(css, /\.composer-human-message \{\s*border: 1\.5px solid var\(--bl-balloon-ink\) !important/)
+  assert.match(css, /\.group\\\/composer-surface \{\s*min-height: 0;\s*grid-auto-rows: auto;/)
+  assert.match(css, /\.group\\\/composer-surface button\[aria-haspopup\],\.group\\\/composer-surface button\[aria-haspopup\] span\{font-size:\.75rem !important;/)
+  assert.match(css, /div:has\(> div > \.tool-summary-btn\) \{[^}]*border: 1\.3px solid[^}]*box-shadow: 2\.5px 2\.5px 0/)
+  assert.equal(css.match(/content: var\(--bl-rail-mark, ""\)/g)?.length, 2)
+  assert.equal(css.match(/bottom: calc\(var\(--portal-conversation-prompt-clearance,/g)?.length, 2)
+  assert.equal(css.match(/\[data-/g)?.length, 6)
+})
+
 test('inline diff cards and chat transcript render retro-manga cards, cobalt rail and straight blockquotes', () => {
   const css = chatStyle('comfortable', 'full')
   assert.match(css, /\.composer-human-ai-pair-container \.group > \.wrap-anywhere > div:has\(\.group\\\/disclosure-row\)/)
@@ -55,25 +68,57 @@ test('inline diff cards and chat transcript render retro-manga cards, cobalt rai
   // Guard against CSS Selectors Level 4 invalid nested :has(... :has(...)),
   // which causes browsers to drop the entire selector list and hide the rail or nib.
   for (const [label, sheet] of [['chatStyle', css], ['phaseCSS(speaking)', phaseCSS('speaking', 'full')]]) {
-    let hasDepth = 0
-    let parenDepth = 0
-    const hasStack = []
-    for (let i = 0; i < sheet.length; i += 1) {
-      if (sheet.startsWith(':has(', i)) {
-        assert.equal(hasDepth, 0, label + ' must not emit nested :has() selectors')
-        hasDepth += 1
-        parenDepth += 1
-        hasStack.push(parenDepth)
-        i += 4
-      } else if (sheet[i] === '(') {
-        parenDepth += 1
-      } else if (sheet[i] === ')') {
-        if (hasStack.length > 0 && hasStack[hasStack.length - 1] === parenDepth) {
-          hasStack.pop()
-          hasDepth -= 1
-        }
-        parenDepth = Math.max(0, parenDepth - 1)
-      }
-    }
+    assertNoNestedHas(label, sheet)
   }
+})
+
+test('user speech-balloon tail stays inside the flat bottom edge even on single-character messages', () => {
+  const css = chatStyle('comfortable')
+  const beforeBlock = css.match(/\[data-slot='aui_user-message-root'\]::before\s*\{([^}]*)\}/)?.[1]
+  const afterBlock = css.match(/\[data-slot='aui_user-message-root'\]::after\s*\{([^}]*)\}/)?.[1]
+  const bubbleBlock = css.match(/@container chat-stage[\s\S]*?\.composer-human-message\s*\{([^}]*)\}/)?.[1]
+  assert.ok(beforeBlock && afterBlock && bubbleBlock, 'expected user bubble and tail rules in chatStyle')
+
+  const beforeRight = Number(beforeBlock.match(/right:\s*calc\(1rem \+ (\d+(?:\.\d+)?)px\)/)?.[1])
+  const afterRight = Number(afterBlock.match(/right:\s*calc\(1rem \+ (\d+(?:\.\d+)?)px\)/)?.[1])
+  const tailWidth = Number(beforeBlock.match(/width:\s*(\d+(?:\.\d+)?)px/)?.[1])
+  const topEdgePercent = Number(beforeBlock.match(/clip-path:\s*polygon\(0 0,\s*100% 100%,\s*(\d+(?:\.\d+)?)% 0\)/)?.[1])
+  const bubbleRadius = Number(bubbleBlock.match(/border-radius:\s*(\d+(?:\.\d+)?)px/)?.[1])
+  const minWidthMatch = bubbleBlock.match(/min-width:\s*(\d+(?:\.\d+)?)(rem|px)/)
+  assert.ok(minWidthMatch, 'expected min-width on .composer-human-message to anchor short bubbles')
+  const minWidthPx = Number(minWidthMatch[1]) * (minWidthMatch[2] === 'rem' ? 16 : 1)
+
+  assert.equal(beforeRight, afterRight, 'tail outline (::before) and fill (::after) must share the same right offset')
+  const tailRightBase = beforeRight + tailWidth * (1 - topEdgePercent / 100)
+  assert.ok(
+    tailRightBase > bubbleRadius,
+    `tail right base (${tailRightBase}px) must stay left of the bottom-right corner radius (${bubbleRadius}px); increase right offset or reduce border-radius`,
+  )
+  const requiredMinWidth = beforeRight + tailWidth + bubbleRadius
+  assert.ok(
+    minWidthPx >= requiredMinWidth,
+    `user bubble min-width (${minWidthPx}px) must be >= right offset (${beforeRight}px) + tail width (${tailWidth}px) + border-radius (${bubbleRadius}px) = ${requiredMinWidth}px so short/single-character bubbles never detach from the tail`,
+  )
+})
+
+test('composer corner radius stays <= 18px so inherited inner clipping never shaves the 36px circular action button', () => {
+  const css = chatStyle('comfortable')
+  const composerRadius = Number(css.match(/--bl-radius-composer:\s*(\d+(?:\.\d+)?)px;/)?.[1])
+  assert.ok(Number.isFinite(composerRadius), 'expected --bl-radius-composer in chatStyle')
+  assert.ok(
+    composerRadius <= 18,
+    `--bl-radius-composer (${composerRadius}px) must be <= 18px so an inner border-radius:inherit overflow-hidden container never clips the 36px (18px-radius) circular voice/send button`,
+  )
+})
+
+test('user message attachments stay right-aligned below the bubble with compact image thumbnails', () => {
+  const css = chatStyle('comfortable')
+  assert.match(css, /\.group\\\/user-message \+ \.mb-2\.flex\.flex-wrap\.gap-1\{justify-content:flex-end;align-self:flex-end;max-width:78%;margin-inline-start:auto\}/)
+  assert.match(css, /\.group\\\/user-message \+ \.mb-2\.flex\.flex-wrap\.gap-1 \.mt-2\.flex\.flex-wrap\{justify-content:flex-end;margin-top:2px\}/)
+  assert.match(css, /\.group\\\/user-message \+ \.mb-2\.flex\.flex-wrap\.gap-1 \.group\\\/image img\{[^}]*max-height:5\.5rem;max-width:12rem;[^}]*object-fit:contain\}/)
+})
+
+test('image lightbox zoom toolbar sits 2px below the image instead of overlapping it', () => {
+  const css = chatStyle('comfortable')
+  assert.match(css, /\.media-lightbox-overlay\+\[role='dialog'\]>\.fixed\.bottom-4\.left-1\\\/2\{top:calc\(100% \+ 2px\);bottom:auto\}/)
 })

@@ -21,14 +21,14 @@ export const figureMinRoom = 150
 
 // `origin` is our fixed probe (the dock can be a transformed containing block);
 // `workspaceRight` is the x where the chat workspace ends (the window width
-// minus the host's --workspace-right, so right-hand panes are excluded).
-export function avatarPlacement(position: AvatarPosition, anchor: Anchor, origin: Origin, workspaceRight = Infinity): {
+// minus the right-hand panes and any shell inset).
+export function avatarPlacement(position: AvatarPosition, anchor: Anchor, origin: Origin, workspaceRight = Infinity, topInset = 48): {
   mode: AvatarMode; x: number; y: number
 } {
   if (position === 'top') return {
     mode: 'top',
     x: anchor.left + anchor.width / 2 - origin.left,
-    y: 48 - origin.top,
+    y: topInset - origin.top,
   }
 
   if (position === 'figure' && workspaceRight - anchor.right >= figureMinRoom) return {

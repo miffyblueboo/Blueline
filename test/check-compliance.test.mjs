@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -28,6 +28,11 @@ function check(bundle) {
 }
 
 const rejected = [
+  ['dynamic module loading', 'import("./extra.js")', /Dynamic import is forbidden/],
+  ['raw Hermes desktop bridge access', 'window.hermesDesktop', /raw Hermes desktop bridge is forbidden/],
+  ['prototype assignment', 'Widget.prototype.render = render', /Prototype modification is forbidden/],
+  ['direct eval', 'eval("1")', /Dynamic code evaluation is forbidden/],
+  ['direct network requests in the desktop bundle', 'fetch("/quota")', /Network calls are forbidden/],
   ['MutationObserver even without a host element', 'new MutationObserver(() => {})', /MutationObserver is forbidden/],
   ['the host document assigned to an alias', 'const d = document; d.querySelectorAll("main")', /host document as a value/],
   ['the host document passed to another function', 'consume((window["document"]))', /host document as a value/],
@@ -83,4 +88,49 @@ test('still rejects a disallowed import, browser storage and a host selector', (
   assert.match(result.stderr, /Import is outside the allowlist/)
   assert.match(result.stderr, /Only ctx.storage may persist plugin settings/)
   assert.match(result.stderr, /Host markup selector is outside the SDK/)
+})
+
+test('source and scripts never touch app.asar, CDP, auto-update, or hermes profile switching', () => {
+  const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+  const forbidden = [
+    /\bapp\.asar\b/i,
+    /--remote-debugging-port\b/i,
+    /\bhermes\s+profile\s+use\b/i,
+    /\b(?:autoUpdater|checkForUpdates)\b/,
+  ]
+  const walk = dir => {
+    const files = []
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) files.push(...walk(full))
+      else if (/\.(?:[cm]?[jt]sx?|css)$/.test(entry.name)) files.push(full)
+    }
+    return files
+  }
+  for (const dir of ['src', 'scripts']) {
+    for (const file of walk(join(repoRoot, dir))) {
+      const text = readFileSync(file, 'utf8')
+      for (const pattern of forbidden) {
+        assert.equal(pattern.test(text), false, `Forbidden pattern ${pattern} found in ${file}`)
+      }
+    }
+  }
+})
+
+test('compliance allowlist, check-compliance hostStyleProperties, and expected warnings stay in sync', () => {
+  const repoRoot = fileURLToPath(new URL('../', import.meta.url))
+  const allowlist = JSON.parse(readFileSync(join(repoRoot, 'scripts/compliance-allowlist.json'), 'utf8'))
+  const expectedWarnings = JSON.parse(readFileSync(join(repoRoot, 'scripts/validate-expected-warnings.json'), 'utf8'))
+  const checker = readFileSync(join(repoRoot, 'scripts/check-compliance.mjs'), 'utf8')
+  for (const selector of allowlist) {
+    assert.ok(checker.includes(selector), `Allowlisted selector ${selector} missing from check-compliance.mjs`)
+  }
+  const warningSelectorCount = expectedWarnings.reduce(
+    (sum, w) => sum + (w.match(/app markup selector/g)?.length ?? 0),
+    0,
+  )
+  assert.ok(
+    warningSelectorCount <= allowlist.length,
+    `Expected warning selector count (${warningSelectorCount}) must not exceed compliance-allowlist.json (${allowlist.length})`,
+  )
 })

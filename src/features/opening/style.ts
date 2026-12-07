@@ -154,6 +154,9 @@ export const openingCSS = `
     width: min(680px, anchor-size(width));
     pointer-events: none;
   }
+  @container chat-stage (min-height: 34rem) {
+    .bl-opening-draft { bottom: calc(anchor(top) + 12px); }
+  }
   .bl-opening-draft .bl-opening-board {
     grid-template-columns: minmax(0, 1fr);
     height: var(--bl-draft-board-height);

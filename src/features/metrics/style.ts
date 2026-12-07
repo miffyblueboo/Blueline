@@ -3,7 +3,7 @@ import { tokens } from '../../shared/tokens'
 
 export const metricsCSS = `
 .bl-metrics-slot,.bl-metrics-context-card{--bl-gb-shell:light-dark(#EAE6DC,#202432);--bl-gb-hi:light-dark(#F8F5EE,#2B3042);--bl-gb-lo:light-dark(#CFC9BA,#131620);--bl-gb-bezel:light-dark(#565B69,#141721);--bl-gb-bezel-in:light-dark(#3C404C,#0B0D14);--bl-gb-lcd:light-dark(#DCE3D3,#14222B);--bl-gb-lcd-ink:light-dark(#1B2920,#B7F0D4);--bl-gb-lcd-muted:light-dark(#526356,#6AA38C);--bl-gb-primary:light-dark(${tokens.paper.primary},${tokens.ink.primary});--bl-gb-primary-soft:color-mix(in srgb,var(--bl-gb-primary) 13%,transparent);--bl-gb-red:light-dark(#C83E4D,#F06D7A);--bl-gb-muted:light-dark(${tokens.paper.mutedForeground},${tokens.ink.mutedForeground});--bl-gb-thumb:light-dark(#FFFFFF,#1C1E26)}
-.bl-metrics-slot{width:max-content;height:24px}
+.bl-metrics-slot{display:inline-flex;align-items:center;width:max-content;height:2.25rem}
 .bl-metrics-button{display:inline-flex;align-items:center;justify-content:center;width:22px;height:24px;padding:0;border:0;border-radius:${radius.control}px;background:transparent;color:var(--theme-foreground);cursor:pointer;white-space:nowrap}
 .bl-metrics-button:hover,.bl-metrics-button:focus-visible{background:var(--theme-accent,var(--ui-bg-tertiary));color:var(--theme-primary)}
 .bl-metrics-context-card{font-size:12px;color:var(--theme-foreground)}

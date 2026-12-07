@@ -30,25 +30,27 @@ function ComposerAnchor({ ctx, settings, runtime }: { ctx: PluginContext; settin
   const anchor = useRef<HTMLDivElement>(null)
   const origin = useRef<HTMLSpanElement>(null)
   const ruler = useRef<HTMLSpanElement>(null)
+  const topRuler = useRef<HTMLSpanElement>(null)
   const [placement, setPlacement] = useState<ReturnType<typeof avatarPlacement> | null>(null)
   useLayoutEffect(() => {
     const node = anchor.current
     const probe = origin.current
     const workspace = ruler.current
-    if (!own || !node || !probe || !workspace) {
+    const header = topRuler.current
+    if (!own || !node || !probe || !workspace || !header) {
       setPlacement(null)
       return
     }
     let cancel: (() => void) | undefined
     function measure() {
-      if (!node || !probe || !workspace) return
+      if (!node || !probe || !workspace || !header) return
       const box = node.getBoundingClientRect()
       // The dock has a transform. Measure our own fixed containing block so
       // the avatar can sit above the conversation, below the host menus.
-      // The ruler is as wide as the host's --workspace-right (the right-hand
-      // panes), so the standing figure never stands behind them.
+      // Include both the right-hand panes and the shell inset in the margin.
       const right = window.innerWidth - workspace.getBoundingClientRect().width
-      const next = avatarPlacement(position, box, probe.getBoundingClientRect(), right)
+      const top = header.getBoundingClientRect().height
+      const next = avatarPlacement(position, box, probe.getBoundingClientRect(), right, top)
       setPlacement(previous => box.width === 0 ? null
         : previous?.x === next.x && previous.y === next.y && previous.mode === next.mode ? previous : next)
     }
@@ -60,6 +62,7 @@ function ComposerAnchor({ ctx, settings, runtime }: { ctx: PluginContext; settin
     observer.observe(node)
     observer.observe(probe)
     observer.observe(workspace)
+    observer.observe(header)
     window.addEventListener('resize', measure)
     const paneVisibility = host.paneVisibility
     const stops = typeof paneVisibility === 'function'
@@ -78,7 +81,10 @@ function ComposerAnchor({ ctx, settings, runtime }: { ctx: PluginContext; settin
       <div ref={anchor} aria-hidden="true" style={{
         position: 'absolute', insetInline: 0, insetBlockStart: 0, height: 0, pointerEvents: 'none',
       }}>
-        <span ref={ruler} style={{ position: 'absolute', insetInlineStart: 0, width: 'var(--workspace-right, 0px)', height: 0 }} />
+        <span ref={ruler} style={{ position: 'absolute', insetInlineStart: 0,
+          width: 'calc(var(--workspace-right, 0px) + var(--portal-workspace-inset-end, 0px))', height: 0 }} />
+        <span ref={topRuler} style={{ position: 'absolute', insetInlineStart: 0, width: 0,
+          height: 'calc(var(--portal-workspace-inset-top, 0px) + var(--portal-chat-bar-height, 48px))' }} />
       </div>
       <span ref={origin} aria-hidden="true" style={{ position: 'fixed', inset: 0, pointerEvents: 'none' }} />
       {placement && (placement.mode === 'figure'
@@ -107,7 +113,7 @@ export function registerCompanion(ctx: PluginContext, settings: Settings, quotaS
   function registerPane() {
     removePane = ctx.register({
       id: 'companion', area: PANES_AREA, title: settings.state.get()['companion.name'],
-      data: { placement: 'right', collapsible: true, defaultCollapsed: false, width: '320px' },
+      data: { placement: 'right', collapsible: true, defaultCollapsed: false, hideOnly: true, width: '320px' },
       render: renderPane,
     })
     registered.set(true)

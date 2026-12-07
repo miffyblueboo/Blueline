@@ -24,6 +24,7 @@ const css = `
   .bl-band-status { grid-column: 2; grid-row: 1 / 3; text-align: center; letter-spacing: .06em;
     transition: color 320ms ease; }
   .bl-band-typing .bl-band-status { color: var(--theme-primary); }
+  @container chat-stage (min-width: 0px) { .bl-band { margin-bottom: 4px; } }
 `
 
 function Band({ ctx, values }: { ctx: PluginContext; values: SettingsValues }) {

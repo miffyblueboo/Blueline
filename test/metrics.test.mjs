@@ -256,3 +256,14 @@ test('legacy selection sends one scoped model and effort request and verifies bo
   }, scope, pick, false, () => true)
   assert.equal(result.status, 'effortPending')
 })
+
+const { metricsCSS } = await loadSource(new URL('../src/features/metrics/style.ts', import.meta.url))
+
+test('metrics leading slot matches the 36px composer row height and centers its trigger without overriding parent alignment', () => {
+  const slotRule = metricsCSS.match(/\.bl-metrics-slot\{([^}]*)\}/)?.[1]
+  assert.ok(slotRule, 'expected .bl-metrics-slot rule in metricsCSS')
+  assert.match(slotRule, /display:\s*(?:inline-)?flex\b/, '.bl-metrics-slot must use flex layout so the icon button never shifts on inline baselines')
+  assert.match(slotRule, /align-items:\s*center\b/, '.bl-metrics-slot must vertically center its button')
+  assert.match(slotRule, /height:\s*(?:2\.25rem|36px)\b/, '.bl-metrics-slot must match the 36px composer control row so it aligns with the native + button')
+  assert.doesNotMatch(slotRule, /align-self:\s*center\b/, '.bl-metrics-slot must follow the host row alignment in multi-line composers instead of forcing align-self:center')
+})

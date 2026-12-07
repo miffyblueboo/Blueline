@@ -17,6 +17,13 @@ test('a top avatar is centered above the chat area below the tab strip', () => {
   assert.equal(point.y, 48)
 })
 
+test('a top avatar clears the Portal workspace inset and chat bar', () => {
+  const box = { left: 455, right: 1333, top: 1005, width: 878 }
+  const origin = { left: 248, top: 0 }
+  const point = avatarPlacement('top', box, origin, Infinity, 54)
+  assert.equal(point.y, 54)
+})
+
 test('a seated avatar is positioned against the composer border in the owned coordinate space', () => {
   const box = { left: 455, right: 1333, top: 1005, width: 878 }
   const origin = { left: 449, top: 990 }
@@ -395,4 +402,13 @@ test('sidebar data helpers format diff stats, context breakdown, runtime tasks a
   assert.deepEqual(interpretCompressResult({ summary: { noop: true, note: 'Too short' } }), { kind: 'noop', detail: 'Too short' })
   assert.deepEqual(interpretCompressResult({ status: 'pending', message: 'Running' }), { kind: 'pending', detail: 'Running' })
   assert.deepEqual(interpretCompressResult(null), { kind: 'error' })
+})
+
+test('companion pane opts into hideOnly so tab close never disables the entire plugin', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/features/companion/index.tsx', import.meta.url), 'utf8')
+  const paneReg = source.match(/area:\s*PANES_AREA[\s\S]*?data:\s*\{([^}]*)\}/)?.[1]
+  assert.ok(paneReg, 'expected PANES_AREA registration with data object')
+  assert.match(paneReg, /\bhideOnly:\s*true\b/, 'companion pane must set hideOnly: true to remove the accidental-disable × tab button')
+  assert.doesNotMatch(paneReg, /\buncloseable:\s*true\b/, 'companion pane must not set uncloseable: true, which blocks minimizing the right dock')
 })

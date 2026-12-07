@@ -2,7 +2,7 @@ import { radius } from '../../shared/radius'
 import { tokens } from '../../shared/tokens'
 
 export const quotaCSS = [
-  `.bl-quota,.bl-quota-pill,.bl-quota-popover{--bl-quota-blue:light-dark(${tokens.paper.primary},${tokens.ink.primary});--bl-quota-warn:light-dark(#C9781A,#F0A94E);--bl-quota-danger:var(--dt-destructive);--bl-quota-track:color-mix(in srgb,var(--dt-border) 82%,transparent);--bl-quota-surface:light-dark(rgba(255,255,255,.68),rgba(255,255,255,.03));color:var(--theme-foreground)}`,
+  `.bl-quota,.bl-quota-statusbar,.bl-quota-popover{--bl-quota-blue:light-dark(${tokens.paper.primary},${tokens.ink.primary});--bl-quota-warn:light-dark(#C9781A,#F0A94E);--bl-quota-danger:var(--dt-destructive);--bl-quota-track:color-mix(in srgb,var(--dt-border) 82%,transparent);--bl-quota-surface:light-dark(rgba(255,255,255,.68),rgba(255,255,255,.03));color:var(--theme-foreground)}`,
   `.bl-quota{display:grid;gap:8px}`,
   `.bl-quota-card{padding:11px 12px;border-radius:${radius.card}px;border:1px solid var(--dt-border);background:var(--bl-quota-surface)}`,
   `.bl-quota-head{display:flex;align-items:center;justify-content:space-between;gap:8px}`,
@@ -54,8 +54,9 @@ export const quotaCSS = [
   `.bl-quota-skel-ring{flex:0 0 56px;width:56px;height:56px;border-radius:${radius.round};border:4px solid color-mix(in srgb,var(--dt-border) 70%,transparent)}`,
   `.bl-quota-skel-lines{flex:1 1 auto;display:grid;gap:6px}`,
   `.bl-quota-skel-bar{height:9px;border-radius:${radius.pill}px;background:linear-gradient(90deg,color-mix(in srgb,var(--dt-border) 55%,transparent) 0%,color-mix(in srgb,var(--bl-quota-blue) 22%,transparent) 50%,color-mix(in srgb,var(--dt-border) 55%,transparent) 100%);background-size:220% 100%;animation:bl-quota-shimmer 1.3s ease-in-out infinite}`,
-  `.bl-quota-pill{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:${radius.pill}px;border:1px solid color-mix(in srgb,var(--bl-quota-blue) 28%,var(--dt-border));background:light-dark(rgba(255,255,255,.72),rgba(255,255,255,.04));color:var(--theme-foreground);font:500 10.5px/1 var(--dt-font-mono,monospace);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color 140ms ease,color 140ms ease,background 140ms ease;white-space:nowrap}`,
-  `.bl-quota-pill:hover{border-color:var(--bl-quota-blue);color:var(--bl-quota-blue);background:color-mix(in srgb,var(--bl-quota-blue) 8%,transparent)}`,
+  `.bl-quota-statusbar{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:${radius.pill}px;background:light-dark(rgba(255,255,255,.72),rgba(255,255,255,.04));font:500 10.5px/1 var(--dt-font-mono,monospace)}`,
+  `.bl-quota-pill{display:inline-flex;align-items:center;gap:5px;height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}`,
+  `.bl-quota-pill:hover{color:var(--bl-quota-blue)}`,
   `.bl-quota-pill:focus-visible{outline:2px solid var(--dt-ring);outline-offset:2px}`,
   `.bl-quota-pill-sep{opacity:.45}`,
   `@keyframes bl-quota-spin{to{transform:rotate(360deg)}}`,

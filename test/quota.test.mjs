@@ -9,6 +9,7 @@ const {
   clampPercent, formatResetLabel, mergeQuotaSources, ringTone,
 } = await loadSource(new URL('../src/features/quota/types.ts', import.meta.url))
 const { quotaMessages } = await loadSource(new URL('../src/features/quota/messages.ts', import.meta.url))
+const { quotaCSS } = await loadSource(new URL('../src/features/quota/style.ts', import.meta.url))
 
 function makeT(locale) {
   return (key, ...args) => {
@@ -158,9 +159,15 @@ test('formatResetLabel formats countdowns under 7 days and MM/DD otherwise using
   assert.equal(formatResetLabel(now + (3 * 24 + 5) * 3600_000, now, zhT), '3天5时 后重置')
   assert.equal(formatResetLabel(now + (4 * 60 + 20) * 60_000, now, zhT), '4时20分 后重置')
   assert.equal(formatResetLabel(now + 18 * 60_000, now, zhT), '18分 后重置')
-  assert.equal(formatResetLabel('2026-12-20T00:00:00Z', now, zhT), '12/20 重置')
+  assert.equal(formatResetLabel(new Date(2026, 11, 20, 12).getTime(), now, zhT), '12/20 重置')
   assert.equal(formatResetLabel(now + 2 * 3600_000, now, enT), 'Resets in 2h')
   assert.equal(formatResetLabel(null, now, zhT), null)
+})
+
+test('quota status button shares its wrapper capsule instead of drawing a second one', () => {
+  assert.match(quotaCSS, /\.bl-quota-statusbar\{[^}]*height:20px/)
+  assert.match(quotaCSS, /\.bl-quota-pill\{[^}]*border:0;background:transparent/)
+  assert.match(quotaCSS, /\.bl-quota-pill:focus-visible\{outline:/)
 })
 
 test('ringTone and clampPercent handle thresholds and edge values', () => {

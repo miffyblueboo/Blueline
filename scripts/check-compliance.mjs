@@ -14,8 +14,7 @@ const htmlProperties = new Set(['innerHTML', 'outerHTML', 'insertAdjacentHTML', 
 const network = new Set(['fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'RTCPeerConnection', 'sendBeacon'])
 const storage = new Set(['localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'cookieStore'])
 const hostSelector = /\[\s*data-[\w-]+\b/i
-// Decision 001 and 002 (docs/review/decisions/). Pseudo-element rules draw
-// Blueline's own generated content; they never style the host element itself.
+// These pseudo-element rules draw Blueline's generated content without styling the host element itself.
 const speechTail = new Set([
   'content', 'position', 'right', 'bottom', 'width', 'height', 'background', 'clip-path', 'pointer-events', 'z-index',
 ])

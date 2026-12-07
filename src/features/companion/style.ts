@@ -31,7 +31,7 @@ export const companionCSS = tubeCSS + `
 .bl-companion-full .bl-companion-dot-active{animation:bl-companion-pulse 1.8s ease-in-out infinite}
 .bl-companion-dot-attention{background:var(--dt-destructive)}
 .bl-companion-dot-dim{background:#8a8883}
-.bl-companion-pane{height:100%;min-height:0;overflow:auto;display:grid;align-content:start;justify-items:center;gap:9px;padding:14px}
+.bl-companion-pane{height:100%;min-height:0;overflow:auto;display:grid;align-content:start;justify-items:center;gap:9px;padding:14px;background:light-dark(#F1EFE9,#101114)}
 .bl-companion-hero{width:100%;max-width:360px;display:grid;justify-items:center;gap:4px}
 .bl-companion-stage{position:relative;width:100%;max-width:360px;overflow:hidden;isolation:isolate;border-radius:${radius.card}px;border:1px solid light-dark(var(--dt-border),#3D4F7A);--bl-companion-grid:light-dark(color-mix(in srgb,${tokens.paper.pencil} 14%,transparent),rgba(43,84,214,.14));background:linear-gradient(to right,var(--bl-companion-grid) 1px,transparent 1px),linear-gradient(to bottom,var(--bl-companion-grid) 1px,transparent 1px),light-dark(#FBFAF7,#BCC3D2);background-size:16px 16px;box-shadow:light-dark(none,inset 0 0 24px rgba(17,18,20,.32))}
 .bl-companion-fig{position:absolute;z-index:2;inset:9px auto auto 10px;color:light-dark(${tokens.paper.mutedForeground},#2C3D6B);font:500 9.5px/1 var(--dt-font-mono,monospace);letter-spacing:.08em;pointer-events:none}

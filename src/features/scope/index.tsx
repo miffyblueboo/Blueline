@@ -71,7 +71,7 @@ function Scope({ ctx, sessionId, connection, motion, gain }: {
 
   return (
     <span className="bl-scope" title={t('scope.trace')} role="img" aria-label={t('scope.trace')}
-      style={{ display: 'inline-flex', alignItems: 'center', width: graphWidth, height: graphHeight, flexShrink: 0 }}>
+      style={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
       <canvas ref={canvas} aria-hidden="true" style={{ width: graphWidth, height: graphHeight, flexShrink: 0 }} />
     </span>
   )
