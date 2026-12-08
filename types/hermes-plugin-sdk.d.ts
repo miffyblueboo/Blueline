@@ -50,12 +50,16 @@ declare module '@hermes/plugin-sdk' {
   // apps/desktop/src/components/ui/popover.tsx (Radix wrappers).
   export const Popover: ComponentType<{ children?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void }>
   export const PopoverTrigger: ComponentType<{ children?: ReactNode; asChild?: boolean }>
+  // Radix Content props pass through the host wrapper unchanged.
   export const PopoverContent: ComponentType<HTMLAttributes<HTMLDivElement> & {
     align?: 'start' | 'center' | 'end'
     side?: 'top' | 'right' | 'bottom' | 'left'
     sideOffset?: number
-    collisionPadding?: number
+    collisionPadding?: number | Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>
     variant?: 'default' | 'menu'
+    updatePositionStrategy?: 'optimized' | 'always'
+    onOpenAutoFocus?: (event: Event) => void
+    onCloseAutoFocus?: (event: Event) => void
   }>
   export const Tip: ComponentType<{ label: ReactNode; children: ReactElement; side?: 'top' | 'right' | 'bottom' | 'left' }>
 
@@ -175,7 +179,14 @@ declare module '@hermes/plugin-sdk' {
   }
 
   export const host: {
-    composer: { getDraft(sessionId: string): Promise<string | null>; submit(sessionId: string, text: string): boolean }
+    composer: {
+      getDraft(sessionId: string): Promise<string | null>
+      submit(sessionId: string, text: string): boolean
+      // sdk/composer.ts after a428f53. Older hosts lack these.
+      focus?(sessionId?: string | null): void
+      insertText?(sessionId: string | null, text: string, opts?: { mode?: 'block' | 'inline' | 'prefix' }): Promise<boolean>
+      setDraft?(sessionId: string | null, text: string): Promise<boolean>
+    }
     getGateway?(): { readonly sessionWire?: string | null } | null
     state: {
       focusedUsage: ReadableAtom<UsageStats | null>

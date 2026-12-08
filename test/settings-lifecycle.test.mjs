@@ -87,7 +87,7 @@ test('turning off components disposes their gateway, atom and timer subscription
   }
   plugin.register(ctx)
   assert.deepEqual([...slots.values()].filter(slot => slot.area === 'top').map(slot => slot.id),
-    ['band', 'draft-opening', 'companion-anchor'])
+    ['band', 'notes', 'draft-opening', 'companion-anchor'])
   const draftOpening = mountSlot(slots.get('draft-opening').render)
   assert.deepEqual(draftOpening.classes, [], 'the draft opening stays hidden in an existing chat')
   draftOpening.unmount()

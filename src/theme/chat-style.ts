@@ -512,6 +512,63 @@ color: var(--theme-primary) !important;
 }
 `
 
+const menuSurface = ":root:root:root:root [role='menu']"
+const menuRow = `${menuSurface} :is([role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'])`
+
+const menuPopupRules = `
+${menuSurface} {
+background: light-dark(#FCFBF8, #1A1B20) !important;
+border: 1.5px solid light-dark(#1E1D1B, #CFCBC1) !important;
+border-radius: ${radius.control}px !important;
+box-shadow: 3px 3px 0 light-dark(#1E1D1B, rgba(236, 233, 226, .24)) !important;
+backdrop-filter: none !important;
+}
+${menuSurface}:not(.p-0) { padding: 6px !important; }
+${menuSurface} > .uppercase.tracking-wider {
+color: var(--theme-primary) !important;
+font-family: var(--dt-font-mono, ui-monospace, monospace);
+font-size: 11px !important;
+font-weight: 700 !important;
+letter-spacing: .08em;
+padding: 3px 8px 6px !important;
+margin: 0 0 4px !important;
+border-bottom: 1px dashed light-dark(rgba(30, 29, 27, .18), rgba(236, 233, 226, .18));
+}
+${menuRow} {
+border-radius: ${radius.inline}px !important;
+gap: 9px;
+transition: background-color 100ms ease, box-shadow 100ms ease, color 100ms ease;
+}
+${menuRow} :is(svg, .codicon) {
+color: light-dark(#45423C, #ACA89F);
+transition: color 100ms ease;
+}
+${menuRow}:is(:hover, :focus, [aria-expanded='true']):not([aria-disabled='true']) {
+background: color-mix(in srgb, var(--theme-primary) 11%, transparent) !important;
+box-shadow: inset 2.5px 0 0 var(--theme-primary) !important;
+outline: none !important;
+}
+${menuRow}:is(:hover, :focus, [aria-expanded='true']):not([aria-disabled='true']) :is(svg, .codicon) {
+color: var(--theme-primary);
+}
+${menuSurface} [role='separator'] {
+height: 0 !important;
+margin: 5px 2px !important;
+background: transparent !important;
+border-top: 1px dashed light-dark(rgba(30, 29, 27, .22), rgba(236, 233, 226, .22)) !important;
+}
+${menuSurface} > .text-ds-caption:last-child:not([role]) {
+${halftoneBg}
+margin: 4px 0 0 !important;
+padding: 6px 9px !important;
+border-radius: ${radius.inline}px !important;
+border: 1px solid light-dark(rgba(30, 29, 27, .12), rgba(236, 233, 226, .14));
+font-family: var(--dt-font-mono, ui-monospace, monospace);
+font-size: 11px !important;
+color: light-dark(#524F48, #ACA89F) !important;
+}
+`
+
 const composerBody = ':root .portal-composer-shell .group\\/composer-surface .portal-composer-body'
 const stackedComposerBody = `${composerBody}:has(> .portal-composer-add)`
 const cartridgeComposerTools =
@@ -627,11 +684,15 @@ background: var(--bl-ink-hover) !important;
 color: var(--theme-primary) !important;
 }
 ${composerBody} :is(.portal-composer-talk, .portal-composer-send, .portal-composer-stop) {
-width: 1.875rem;
-height: 1.875rem;
+width: 1.875rem !important;
+height: 1.875rem !important;
+min-width: 1.875rem;
+min-height: 1.875rem;
+aspect-ratio: 1;
+padding: 0 !important;
 border-radius: ${radius.round} !important;
 border: 1.25px solid var(--bl-ink-stroke) !important;
-box-shadow: var(--bl-ink-shadow) !important;
+box-shadow: none !important;
 transition: filter 120ms ease, box-shadow 120ms ease, transform 80ms ease;
 }
 ${composerBody} :is(.portal-composer-talk, .portal-composer-send) {
@@ -640,14 +701,14 @@ color: var(--theme-primary-foreground, light-dark(#FFFFFF, #101219)) !important;
 }
 ${composerBody} :is(.portal-composer-talk, .portal-composer-send):is(:hover, :focus-visible):not(:disabled) {
 filter: brightness(1.07);
+box-shadow: 0 0 0 2px var(--bl-ink-hover) !important;
 }
 ${composerBody} .portal-composer-stop {
 background: light-dark(#C83E4D, #E8657A) !important;
 color: #FFFFFF !important;
 }
 ${composerBody} :is(.portal-composer-talk, .portal-composer-send, .portal-composer-stop):active:not(:disabled) {
-transform: translate(1px, 1px);
-box-shadow: none !important;
+transform: scale(0.95);
 }
 }
 `
@@ -714,5 +775,5 @@ export function chatStyle(width: SettingsValues['layout.width'], motion: Setting
 --ui-diff-remove-background: light-dark(rgba(201, 53, 69, 0.14), rgba(232, 101, 122, 0.17));
 --ui-diff-remove-foreground: light-dark(#9E1F2E, #FBA5B4);
 }
-` + hostChatRules + diffCardRules + portalRules + thinkingCloudBaseRules + (motion === 'full' ? thinkingCloudMotionRules : '')
+` + hostChatRules + diffCardRules + menuPopupRules + portalRules + thinkingCloudBaseRules + (motion === 'full' ? thinkingCloudMotionRules : '')
 }

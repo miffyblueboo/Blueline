@@ -29,6 +29,7 @@ const definitions = {
   'vial.warnAt': setting(80, value => typeof value === 'number' && Number.isInteger(value) && value >= 50 && value <= 95),
   'scope.enabled': boolean(),
   'band.enabled': boolean(),
+  'notes.enabled': boolean(),
   'scope.gain': setting(1, value => typeof value === 'number' && value >= 0.5 && value <= 2),
   'opening.mode': choice('full', 'full', 'short', 'off'),
   'companion.avatar': boolean(),

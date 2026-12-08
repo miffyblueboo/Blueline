@@ -6,6 +6,7 @@ import { registerToolIcons } from './features/tool-icons'
 import { metricsMessages, registerMetrics } from './features/metrics'
 import { openingMessages, registerOpening } from './features/opening'
 import { bandMessages, registerBand } from './features/band'
+import { notesMessages, registerNotes } from './features/notes'
 import { createQuotaStore, quotaMessages, registerQuotaStatusbar } from './features/quota'
 import { registerScope, scopeMessages } from './features/scope'
 import { vialMessages } from './features/vial'
@@ -18,7 +19,7 @@ const plugin: HermesPlugin = {
   id: PLUGIN_ID,
   name: PLUGIN_NAME,
   register(ctx) {
-    registerI18n(ctx, themeMessages, metricsMessages, vialMessages, scopeMessages, bandMessages, openingMessages, companionMessages, quotaMessages, settingsMessages)
+    registerI18n(ctx, themeMessages, metricsMessages, vialMessages, scopeMessages, bandMessages, notesMessages, openingMessages, companionMessages, quotaMessages, settingsMessages)
     const settings = createSettings(ctx.storage, atom)
     const quotaStore = createQuotaStore()
     ctx.onDispose(bindMotionSettings(settings))
@@ -29,6 +30,7 @@ const plugin: HermesPlugin = {
     registerQuotaStatusbar(ctx, quotaStore)
     registerScope(ctx, { settings })
     registerBand(ctx, { settings })
+    registerNotes(ctx, { settings })
     registerOpening(ctx, { settings })
     registerCompanion(ctx, settings, quotaStore)
     registerSettings(ctx, settings)

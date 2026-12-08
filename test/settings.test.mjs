@@ -34,7 +34,7 @@ test('settings start with the WP-B defaults', () => {
   assert.deepEqual(store().settings.state.get(), {
     decor: 'standard', motion: 'full', 'layout.width': 'comfortable', 'metrics.enabled': true,
     'vial.enabled': true, 'vial.warnAt': 80,
-    'scope.enabled': true, 'scope.gain': 1, 'band.enabled': true,
+    'scope.enabled': true, 'scope.gain': 1, 'band.enabled': true, 'notes.enabled': true,
     'opening.mode': 'full',
     'companion.avatar': true, 'companion.pane': true, 'companion.name': '蓝线', 'companion.placement': 'top',
   })
@@ -50,7 +50,7 @@ test('reads validate persisted values, including boundaries and false', () => {
   assert.deepEqual(settings.state.get(), {
     decor: 'standard', motion: 'reduced', 'layout.width': 'comfortable', 'metrics.enabled': true,
     'vial.enabled': false, 'vial.warnAt': 80,
-    'scope.enabled': false, 'scope.gain': 2, 'band.enabled': true,
+    'scope.enabled': false, 'scope.gain': 2, 'band.enabled': true, 'notes.enabled': true,
     'opening.mode': 'full',
     'companion.avatar': true, 'companion.pane': true, 'companion.name': '蓝线', 'companion.placement': 'top',
   })

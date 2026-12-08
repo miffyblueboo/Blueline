@@ -19,6 +19,7 @@ const { outputFiles } = await build({
   jsx: 'automatic',
   minifySyntax: true,
   minifyIdentifiers: true,
+  minifyWhitespace: true,
   define: { BLUELINE_VERSION: JSON.stringify(version) },
   loader: { '.webp': 'dataurl', '.woff2': 'dataurl' },
   external: ['@hermes/plugin-sdk', 'react', 'react/jsx-runtime'],

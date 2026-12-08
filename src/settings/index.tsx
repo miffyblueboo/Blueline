@@ -108,6 +108,7 @@ function Components({ settings }: Props) {
       { id: 'composer', label: t('settings.avatarComposer') },
     ]} onChange={value => settings.set('companion.placement', value)} />
     <ToggleRow label={t('settings.band')} checked={values['band.enabled']} onChange={value => settings.set('band.enabled', value)} />
+    <ToggleRow label={t('settings.notes')} checked={values['notes.enabled']} onChange={value => settings.set('notes.enabled', value)} />
     <ToggleRow label={t('settings.scope')} checked={values['scope.enabled']} onChange={value => settings.set('scope.enabled', value)} />
     <NumericChoice label={t('settings.sensitivity')} value={values['scope.gain']} options={gainOptions}
       disabled={!values['scope.enabled']} format={value => t('settings.gain', value)} onChange={value => settings.set('scope.gain', value)} />
