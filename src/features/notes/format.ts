@@ -18,21 +18,6 @@ export function cleanQuote(raw: string): string {
   return kept.join('\n')
 }
 
-const NOTE_BLOCK = /^(`{3,})quote blueline-note ([1-9]\d*)\n([^\n]*)\n([\s\S]*?)\n\1(?=\n|$)/gm
-
-/** These blocks are the payload itself. Decoding them only rebuilds the UI for this draft. */
-export function draftNotes(draft: string): DraftNote[] {
-  const notes = new Map<string, DraftNote>()
-  for (const [block, , label, comment, text] of draft.matchAll(NOTE_BLOCK)) {
-    notes.set(block, { block, label: Number(label), text, comment: comment.replace(/^(?:Comment|评论|コメント) \d+[:：]\s*/, '') })
-  }
-  return [...notes.values()]
-}
-
-export function withoutNotes(draft: string, blocks: readonly string[]) {
-  return draft.replace(NOTE_BLOCK, block => blocks.includes(block) ? '' : block)
-}
-
 /** A fence longer than any backtick run in the quote, so quoted code cannot close it. */
 export function fenceFor(text: string) {
   let longest = 2

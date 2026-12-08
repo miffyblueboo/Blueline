@@ -7,7 +7,7 @@ import { assertNoNestedHas } from './css-guards.mjs'
 import { loadSource } from './load-source.mjs'
 import { atom, host, mountSlot } from './mock-feature-runtime.mjs'
 
-const { cleanQuote, draftNotes, fenceFor, isCommand, noteBlock, withoutNotes } = await loadSource(new URL('../src/features/notes/format.ts', import.meta.url))
+const { cleanQuote, fenceFor, isCommand, noteBlock } = await loadSource(new URL('../src/features/notes/format.ts', import.meta.url))
 const { inTranscript, isLive, isVisible, pickSelection, sameRange, scrollerOf } = await loadSource(new URL('../src/features/notes/selection.ts', import.meta.url))
 const { MAX_ATTACHED, createNoteStore } = await loadSource(new URL('../src/features/notes/store.ts', import.meta.url))
 
@@ -58,18 +58,17 @@ test('selected text keeps its indentation and one blank line between paragraphs'
   assert.equal(cleanQuote(' \n \n'), '')
 })
 
-test('an annotation carries its own quote and comment, including after draft restoration', () => {
+test('an annotation formats its quote and comment cleanly and can be removed from the store', () => {
   const text = '  code\n````js\nexample()\n````'
   const block = noteBlock({ label: 3, text, comment: '看这里' }, n => '评论 ' + n + '：')
   assert.equal(fenceFor(text), '`````')
   assert.equal(block, '`````quote blueline-note 3\n评论 3：看这里\n' + text + '\n`````')
-  const draft = 'Compare [Note 3]\n\n' + block
-  const reopened = createNoteStore(atom)
-  reopened.sync('a', draftNotes(draft))
-  reopened.sync('b', draftNotes('请解释 [Note 3]'))
-  assert.deepEqual(reopened.attached('a').map(note => [note.text, note.comment]), [[text, '看这里']])
-  assert.deepEqual(reopened.attached('b'), [])
-  assert.equal(withoutNotes(draft, [block]).trimEnd(), 'Compare [Note 3]')
+  const store = createNoteStore(atom)
+  store.add({ label: 3, text, comment: '看这里', block, address: 'a', range: null, scroller: null })
+  assert.deepEqual(store.attached('a').map(note => [note.text, note.comment]), [[text, '看这里']])
+  assert.deepEqual(store.attached('b'), [])
+  store.remove('a', [block])
+  assert.deepEqual(store.attached('a'), [])
   const refs = noteBlock({ label: 4, text: '@terminal:`tab` or @diff', comment: '@file:report.txt' }, n => 'Comment ' + n + ': ')
   assert.match(refs, /＠file:report\.txt\n＠terminal:`tab` or ＠diff/)
 })
@@ -127,7 +126,7 @@ test('notes find their scroller and hide once clipped or detached', () => {
   assert.equal(sameRange(range, rangeOver(replyText, 1)), false)
 })
 
-test('only the owner gets the full note and a refused insert keeps the comment', async t => {
+test('notes stay out of the composer draft and attach via middleware on submit', async t => {
   const listeners = new Map()
   const track = target => Object.assign(target, {
     addEventListener(type, fn) { listeners.set(type, fn) },
@@ -138,17 +137,14 @@ test('only the owner gets the full note and a refused insert keeps the comment',
   globalThis.document = track({})
   globalThis.getComputedStyle = node => node
   const address = host.state.focusedStoredSessionId.get()
-  let draft = 'My follow-up'
-  let accepts = true
   const notices = []
+  let insertCalled = 0
+  let focused = null
   host.composer = {
-    getDraft: async () => draft,
-    insertText: async (target, text, options) => {
-      assert.equal(target, address)
-      assert.equal(options.mode, 'block')
-      if (accepts) draft += '\n\n' + text
-      return accepts
-    },
+    getDraft: async () => '',
+    insertText: async () => { insertCalled++; return true },
+    focus: target => { focused = target },
+    submit: () => true,
   }
   host.notifyError = (_error, message) => notices.push(message)
   t.after(() => {
@@ -174,7 +170,8 @@ test('only the owner gets the full note and a refused insert keeps the comment',
     i18n: { t: (key, label) => key === 'notes.commentLabel' ? '评论 ' + label + '：' : key },
   }
   const runtime = notes.registerNotes(ctx, { settings })
-  assert.deepEqual([...slots.keys()], ['notes'], 'no middleware can expand a typed marker at send time')
+  assert.deepEqual([...slots.keys()], ['notes', 'notes-middleware'])
+  const middleware = slots.get('notes-middleware').data.handler
   const view = mountSlot(slots.get('notes').render)
   const origin = view.elements.find(node => node.props.className === 'bl-note-origin').props.ref
   function settle() {
@@ -195,20 +192,29 @@ test('only the owner gets the full note and a refused insert keeps the comment',
   assert.equal(runtime.pending.get().address, address)
   await runtime.commit('  看这里 ')
   assert.equal(runtime.pending.get(), null)
-  assert.equal(draft, 'My follow-up\n\n```quote blueline-note 1\n评论 1：看这里\nselected words\n```')
+  assert.equal(insertCalled, 0, 'committing a note must not dump raw markdown into the editable composer draft')
+  assert.equal(focused, address)
+  assert.equal(runtime.store.attached(address).length, 1)
   assert.equal(runtime.store.attached(address)[0].comment, '看这里')
   assert.equal(storage.get('blueline.notes.next'), 2)
 
-  selection = selectionOver(replyText, 'refused', rangeOver(replyText, 1))
-  settle()
-  accepts = false
-  await runtime.commit('keep this')
-  assert.equal(runtime.pending.get().text, 'refused')
+  // Slash commands pass through untouched and preserve attached notes.
+  assert.deepEqual(middleware({ text: '/model' }), { text: '/model' })
   assert.equal(runtime.store.attached(address).length, 1)
-  assert.equal(notices.at(-1), 'notes.insertFailed')
-  draft = Array.from({ length: MAX_ATTACHED }, (_, i) => noteBlock({ label: i + 1, text: 'filled', comment: '' }, String)).join('\n\n')
+
+  // Normal submit prepends attached notes and clears the store.
+  const sent = middleware({ text: 'My follow-up' })
+  assert.equal(sent.text, '```quote blueline-note 1\n评论 1：看这里\nselected words\n```\n\nMy follow-up')
+  assert.equal(runtime.store.attached(address).length, 0)
+
+  // Reaching MAX_ATTACHED notifies notes.full and keeps pending open.
+  for (let i = 0; i < MAX_ATTACHED; i++) {
+    runtime.store.add({ label: i + 1, text: 'filled', comment: '', block: noteBlock({ label: i + 1, text: 'filled', comment: '' }, String), address, range: null, scroller: null })
+  }
+  selection = selectionOver(replyText, 'overflow', rangeOver(replyText, 1))
+  settle()
   await runtime.commit('keep this')
-  assert.equal(runtime.pending.get().text, 'refused')
+  assert.equal(runtime.pending.get().text, 'overflow')
   assert.equal(notices.at(-1), 'notes.full')
 
   view.unmount()

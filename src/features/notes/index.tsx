@@ -5,7 +5,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PLUGIN_ID } from '../../shared/i18n'
 import type { Settings } from '../../shared/settings'
-import { draftNotes, isCommand, noteBlock, withoutNotes } from './format'
+import { isCommand, noteBlock } from './format'
 import { belongsToComposer, isLive, isVisible, pickSelection, sameRange, scrollerOf, type Picked } from './selection'
 import { MAX_ATTACHED, createNoteStore, type Note, type NoteStore } from './store'
 import { NOTE_HIGHLIGHT, notesCSS } from './style'
@@ -33,33 +33,25 @@ interface NotesRuntime {
 }
 
 const COUNTER_KEY = 'blueline.notes.next'
-const SYNC_MS = 600
 
-function notify(message: string, kind: 'full' | 'insert' | 'command' | 'remove') {
+function notify(message: string, kind: 'full') {
   host.notifyError?.(new Error(message), message, { id: 'blueline-notes-' + kind })
 }
 
-/** New notes need the composer insert that hosts after a428f53 provide. */
-function canInsert() {
-  return typeof host.composer?.insertText === 'function'
-}
-
-/** Only remove the selected blocks from this draft. Keep the chip if the write fails. */
-async function dropNotes(t: PluginTranslate, store: NoteStore, address: string, blocks: readonly string[]) {
-  const composer = host.composer
-  try {
-    const draft = await composer.getDraft(address)
-    if (draft !== null) {
-      const next = withoutNotes(draft, blocks)
-      if (next === draft || await composer.setDraft?.(address, next)) {
-        store.sync(address, draftNotes(next))
-        return
-      }
-    }
-  } catch {
-    // Nothing was confirmed by the composer.
-  }
-  notify(t('notes.removeFailed'), 'remove')
+export function attachNotesToDraft<Draft extends { text: string }>(
+  store: NoteStore,
+  enabled: boolean,
+  draft: Draft,
+): Draft {
+  if (!enabled || isCommand(draft.text)) return draft
+  const address = host.state.focusedStoredSessionId.get() ?? host.state.focusedSessionId.get() ?? 'new'
+  const attached = store.attached(address)
+  if (!attached.length) return draft
+  const blocks = attached.map(note => note.block)
+  store.remove(address, blocks)
+  const payload = blocks.join('\n\n')
+  const body = draft.text.trim()
+  return { ...draft, text: body ? payload + '\n\n' + draft.text : payload }
 }
 
 // CSS Custom Highlights colour host text without touching host markup.
@@ -109,16 +101,13 @@ function createNotesRuntime(ctx: PluginContext): NotesRuntime {
       const current = pending.get()
       if (!current || committing) return
       const { address } = current
+      if (!isLive(current.range)) {
+        cancel()
+        return
+      }
       committing = true
       try {
-        const draft = await host.composer.getDraft(address)
-        if (pending.get() !== current || !isLive(current.range)) return
-        if (draft === null) throw new Error('Composer draft unavailable')
-        if (isCommand(draft)) {
-          notify(ctx.i18n.t('notes.command'), 'command')
-          return
-        }
-        const existing = draftNotes(draft)
+        const existing = store.attached(address)
         if (existing.length >= MAX_ATTACHED) {
           notify(ctx.i18n.t('notes.full', MAX_ATTACHED), 'full')
           return
@@ -129,15 +118,10 @@ function createNotesRuntime(ctx: PluginContext): NotesRuntime {
         ctx.storage.set(COUNTER_KEY, label + 1)
         const note = { label, text: current.text, comment: comment.trim() }
         const block = noteBlock(note, number => ctx.i18n.t('notes.commentLabel', number))
-        // Put the payload in the actual draft, so all of Hermes's submission paths carry it.
-        const inserted = await host.composer.insertText?.(address, block, { mode: 'block' })
-        if (!inserted) throw new Error('Composer refused note')
-        if (pending.get() === current) {
-          store.add({ ...note, block, address, range: current.range, scroller: current.scroller })
-          cancel()
-        }
-      } catch {
-        notify(ctx.i18n.t('notes.insertFailed'), 'insert')
+        store.add({ ...note, block, address, range: current.range, scroller: current.scroller })
+        cancel()
+        window.getSelection?.()?.removeAllRanges?.()
+        host.composer?.focus?.(address)
       } finally {
         committing = false
       }
@@ -325,12 +309,12 @@ function NoteChip({ t, store, address, notes, motion }: {
           <span className="bl-note-num">{note.label}</span>
           <div><q>{note.text}</q>{note.comment && <small>{note.comment}</small>}</div>
           <button type="button" className="bl-note-x" aria-label={t('notes.remove')} title={t('notes.remove')}
-            onClick={() => void dropNotes(t, store, address, [note.block])}><CrossIcon /></button>
+            onClick={() => store.remove(address, [note.block])}><CrossIcon /></button>
         </div>)}
       </PopoverContent>}
     </Popover>
     <button type="button" className="bl-note-x" aria-label={t('notes.clear')} title={t('notes.clear')}
-      onClick={() => { setOpen(false); void dropNotes(t, store, address, notes.map(note => note.block)) }}><CrossIcon /></button>
+      onClick={() => { setOpen(false); store.remove(address, notes.map(note => note.block)) }}><CrossIcon /></button>
   </div>
 }
 
@@ -343,35 +327,12 @@ function Notes({ ctx, runtime, motion }: { ctx: PluginContext; runtime: NotesRun
   const focused = sessionId === focusedId && storedSessionId === focusedStored
   const all = useValue(runtime.store.state)
   const notes = all.filter(note => note.address === address)
-  const watching = focused || notes.length > 0
-
-  // Rebuild this composer's chip from its own draft, including restored drafts.
-  useEffect(() => {
-    const getDraft = host.composer?.getDraft
-    if (!watching || !getDraft) return
-    let stopped = false
-    let cancel: (() => void) | undefined
-    async function sample() {
-      try {
-        const draft = await getDraft(address)
-        if (!stopped && draft !== null) runtime.store.sync(address, draftNotes(draft))
-      } catch {
-        // No surface answered this time. Try again on the next tick.
-      }
-      if (!stopped) cancel = ctx.setTimeout(() => void sample(), SYNC_MS)
-    }
-    void sample()
-    return () => {
-      stopped = true
-      cancel?.()
-    }
-  }, [ctx, runtime, address, watching])
 
   return <>
     <style>{notesCSS}</style>
     {notes.length > 0 && <NoteChip t={t} store={runtime.store} address={address} notes={notes} motion={motion} />}
     <NoteBadges ctx={ctx} notes={notes} motion={motion} />
-    {focused && address !== 'new' && canInsert() && <NoteBar ctx={ctx} runtime={runtime} address={address} />}
+    {focused && address !== 'new' && <NoteBar ctx={ctx} runtime={runtime} address={address} />}
   </>
 }
 
@@ -391,5 +352,14 @@ export function registerNotes(ctx: PluginContext, { settings }: { settings: Sett
   }))
   ctx.register({ id: 'notes', area: COMPOSER_AREAS.top, order: 20,
     render: () => <NotesSlot ctx={ctx} settings={settings} runtime={runtime} /> })
+  ctx.register({
+    id: 'notes-middleware',
+    area: COMPOSER_AREAS.middleware,
+    data: {
+      handler(draft: { text: string; attachments?: unknown[] }) {
+        return attachNotesToDraft(runtime.store, settings.state.get()['notes.enabled'], draft)
+      },
+    },
+  })
   return runtime
 }

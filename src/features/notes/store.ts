@@ -20,13 +20,11 @@ export function createNoteStore(makeAtom: typeof atom) {
     add(note: Note) {
       state.set([...state.get().filter(item => item.address !== note.address || item.block !== note.block), note])
     },
-    sync(address: string, draft: readonly DraftNote[]) {
-      const current = attached(address)
-      const previous = new Map(current.map(note => [note.block, note]))
-      const notes = draft.map(note => previous.get(note.block) ?? { ...note, address, range: null, scroller: null })
-      if (notes.length !== current.length || notes.some((note, index) => note !== current[index])) {
-        state.set([...state.get().filter(note => note.address !== address), ...notes])
-      }
+    remove(address: string, blocks: readonly string[]) {
+      const drop = new Set(blocks)
+      const prev = state.get()
+      const next = prev.filter(item => item.address !== address || !drop.has(item.block))
+      if (next.length !== prev.length) state.set(next)
     },
     reset() {
       if (state.get().length) state.set([])
