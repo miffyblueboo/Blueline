@@ -1,11 +1,11 @@
-import { COMPOSER_AREAS, Popover, PopoverContent, PopoverTrigger, atom, host, usePluginI18n, useValue, type PluginContext, type RpcEvent } from '@hermes/plugin-sdk'
+import { COMPOSER_AREAS, Popover, PopoverContent, PopoverTrigger, atom, host, usePluginI18n, useValue, type PluginContext, type ReadableAtom, type RpcEvent } from '@hermes/plugin-sdk'
 import { useEffect, useId, useState } from 'react'
 import { PLUGIN_ID } from '../../shared/i18n'
 import { prefersReducedMotion } from '../../shared/motion'
 import { radius } from '../../shared/radius'
 import type { Settings, SettingsValues } from '../../shared/settings'
 import { ContextCard } from './card'
-import { type NormalizedCatalog } from './presets'
+import { formatCartEffort, formatCartModel, type NormalizedCatalog } from './presets'
 import { metricsCSS } from './style'
 import { applyPick, modelArgs, sameModel, type Pick } from './switch'
 
@@ -73,17 +73,28 @@ function createDraftSwitch(ctx: PluginContext) {
 
 export type DraftSwitch = ReturnType<typeof createDraftSwitch>
 
-function Metrics({ ctx, values, drafts }: { ctx: PluginContext; values: SettingsValues; drafts: DraftSwitch }) {
+type PillMirror = { model: string; effort: string }
+
+function Metrics({ ctx, values, drafts, pillMirror }: {
+  ctx: PluginContext
+  values: SettingsValues
+  drafts: DraftSwitch
+  pillMirror: ReadableAtom<PillMirror>
+}) {
   const t = usePluginI18n(PLUGIN_ID)
   const titleId = useId()
   const focusedId = useValue(host.state.focusedSessionId)
   const owner = useValue(host.state.focusedSessionOwner)
   const connection = useValue(host.state.connectionId)
   const profile = useValue(host.state.profile)
+  const mirrored = useValue(pillMirror)
+  const hostModel = useValue(host.state.model)
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
   const scope = JSON.stringify([owner?.connectionId ?? connection, owner?.profile ?? profile, focusedId])
   const [cache, setCache] = useState<{ scope: string; catalog: NormalizedCatalog } | null>(null)
   const duration = prefersReducedMotion() ? 0 : values.motion === 'reduced' ? 80 : 160
+  const modelLabel = formatCartModel(mirrored.model || hostModel) || t('metrics.title')
+  const effortLabel = formatCartEffort(mirrored.effort)
 
   useEffect(() => {
     if (phase !== 'closing') return
@@ -98,17 +109,20 @@ function Metrics({ ctx, values, drafts }: { ctx: PluginContext; values: Settings
     <Popover open={phase !== 'closed'} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button className="bl-metrics-button" type="button" aria-label={t('metrics.title')} title={t('metrics.contextTip')}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="3" y="1.75" width="10" height="12.5" rx="2.2" />
-            <rect x="4.8" y="3.5" width="6.4" height="4.4" rx="0.8" />
-            <path d="M5.4 10.7h2.2M6.5 9.6v2.2" />
-            <circle cx="10.4" cy="10.2" r="0.65" fill="currentColor" stroke="none" />
-            <circle cx="9.2" cy="11.4" r="0.65" fill="currentColor" stroke="none" />
+          <svg className="bl-metrics-cart-ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M2.25 3.25c0-.83.67-1.5 1.5-1.5h7.15c.4 0 .78.16 1.06.44l1.35 1.35c.28.28.44.66.44 1.06v8.15c0 .83-.67 1.5-1.5 1.5h-8.5c-.83 0-1.5-.67-1.5-1.5v-9.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+            <path d="M4.5 4.1h5.2M4.5 5.8h5.2" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" opacity="0.65" />
+            <rect x="4.5" y="7.8" width="7" height="4.4" rx="1" fill="var(--bl-gb-primary)" />
+          </svg>
+          <span className="bl-metrics-model">{modelLabel}</span>
+          {effortLabel && <small className="bl-metrics-effort">{effortLabel}</small>}
+          <svg className="bl-metrics-caret" aria-hidden="true" width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
       </PopoverTrigger>
       {phase !== 'closed' && <PopoverContent className="bl-metrics-context-card" variant="menu"
-        side="top" align="start" sideOffset={8} collisionPadding={8} aria-labelledby={titleId}
+        side="top" align="end" sideOffset={8} collisionPadding={8} aria-labelledby={titleId}
         style={{
           width: 'min(464px, calc(100vw - 16px))', boxSizing: 'border-box', padding: 0,
           borderRadius: radius.card, border: 'none', background: 'transparent', backdropFilter: 'none',
@@ -125,12 +139,37 @@ function Metrics({ ctx, values, drafts }: { ctx: PluginContext; values: Settings
   </div>
 }
 
-function MetricsSlot({ ctx, settings, drafts }: { ctx: PluginContext; settings: Settings; drafts: DraftSwitch }) {
+function MetricsSlot({ ctx, settings, drafts, pillMirror }: {
+  ctx: PluginContext
+  settings: Settings
+  drafts: DraftSwitch
+  pillMirror: ReadableAtom<PillMirror>
+}) {
   const values = useValue(settings.state)
-  return values['metrics.enabled'] ? <Metrics ctx={ctx} values={values} drafts={drafts} /> : null
+  return values['metrics.enabled'] ? <Metrics ctx={ctx} values={values} drafts={drafts} pillMirror={pillMirror} /> : null
 }
 
 export function registerMetrics(ctx: PluginContext, { settings }: { settings: Settings }) {
   const drafts = createDraftSwitch(ctx)
-  ctx.register({ id: 'metrics', area: COMPOSER_AREAS.leading, render: () => <MetricsSlot ctx={ctx} settings={settings} drafts={drafts} /> })
+  const pillMirror = atom<PillMirror>({ model: '', effort: '' })
+  if (COMPOSER_AREAS.modelPill) {
+    ctx.register({
+      id: 'metrics-mirror',
+      area: COMPOSER_AREAS.modelPill,
+      data: {
+        label({ model, reasoningEffort }: { model: string; reasoningEffort: string }) {
+          const cur = pillMirror.get()
+          if (cur.model !== model || cur.effort !== reasoningEffort) {
+            queueMicrotask(() => pillMirror.set({ model, effort: reasoningEffort }))
+          }
+          return null
+        },
+      },
+    })
+  }
+  ctx.register({
+    id: 'metrics',
+    area: COMPOSER_AREAS.actions,
+    render: () => <MetricsSlot ctx={ctx} settings={settings} drafts={drafts} pillMirror={pillMirror} />,
+  })
 }

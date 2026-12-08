@@ -128,3 +128,29 @@ test('assistant reply header renders the cobalt underline via a pure class selec
   assert.match(css, /\.composer-human-ai-pair-container \.group > \.wrap-anywhere::before\s*\{[^}]*linear-gradient\(var\(--theme-primary\),\s*var\(--theme-primary\)\)/)
   assert.equal((css.match(/\[data-/g) ?? []).length, 6)
 })
+
+test('Portal composer keeps the text field stacked above the + and tools row without affecting dictation or voice modes', () => {
+  const css = chatStyle('comfortable')
+  assert.match(
+    css,
+    /:root \.portal-composer-shell \.group\\\/composer-surface \.portal-composer-body:has\(> \.portal-composer-add\)\s*\{[^}]*grid-template-areas:\s*'q q q' 'chips chips chips' 'field field field' 'add \. tools';[^}]*--composer-input-min-height:\s*1\.375rem;/,
+  )
+  assert.match(css, /\.portal-composer-body:has\(> \.portal-composer-add\) \.portal-composer-field\s*\{\s*padding:\s*4px 6px 2px;\s*\}/)
+  assert.match(css, /\.portal-composer-body:has\(> \.portal-composer-add\) \.portal-composer-field \[role='textbox'\]\s*\{\s*padding:\s*4px 2px;\s*\}/)
+  assert.match(css, /\.portal-composer-body:has\(> \.portal-composer-add\) \.portal-composer-placeholder\s*\{\s*left:\s*8px;\s*right:\s*8px;\s*\}/)
+  assert.equal((css.match(/\[data-/g) ?? []).length, 6)
+  assertNoNestedHas('chatStyle', css)
+})
+
+test('Portal composer replaces native model slot with the cartridge button only when mounted', () => {
+  const css = chatStyle('comfortable')
+  assert.match(css, /\.portal-composer-tools:has\(\.bl-metrics-slot\) > \.portal-composer-model\s*\{\s*display:\s*none;\s*\}/)
+  assert.match(css, /\.portal-composer-tools:has\(\.bl-metrics-slot\) \.portal-composer-trail > \.bl-metrics-slot\s*\{\s*order:\s*0;/)
+  assert.match(css, /:is\(\.portal-composer-attach, \.portal-composer-more, \.portal-composer-queue\)\s*\{[^}]*height:\s*1\.875rem;/)
+  assert.match(css, /\.portal-composer-body \.portal-composer-voice\s*\{[^}]*height:\s*1\.875rem;/)
+  assert.match(css, /\.portal-composer-voice-toggle\s*\{[^}]*border-start-start-radius:\s*0 !important;/)
+  assert.match(css, /:is\(\.portal-composer-talk, \.portal-composer-send\)\s*\{[^}]*var\(--theme-primary\)/)
+  assert.match(css, /\.portal-composer-body \.portal-composer-stop\s*\{[^}]*#C83E4D/)
+  assert.equal((css.match(/\[data-/g) ?? []).length, 6)
+  assertNoNestedHas('chatStyle', css)
+})

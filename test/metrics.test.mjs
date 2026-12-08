@@ -101,6 +101,7 @@ test('a draft verifies its own model before changing effort and reads both value
 })
 
 const { metricsCSS } = await loadSource(new URL('../src/features/metrics/style.ts', import.meta.url))
+const { formatCartModel, formatCartEffort } = await loadSource(new URL('../src/features/metrics/presets.ts', import.meta.url))
 
 test('metrics leading slot matches the 36px composer row height and centers its trigger without overriding parent alignment', () => {
   const slotRule = metricsCSS.match(/\.bl-metrics-slot\{([^}]*)\}/)?.[1]
@@ -109,4 +110,15 @@ test('metrics leading slot matches the 36px composer row height and centers its 
   assert.match(slotRule, /align-items:\s*center\b/, '.bl-metrics-slot must vertically center its button')
   assert.match(slotRule, /height:\s*(?:2\.25rem|36px)\b/, '.bl-metrics-slot must match the 36px composer control row so it aligns with the native + button')
   assert.doesNotMatch(slotRule, /align-self:\s*center\b/, '.bl-metrics-slot must follow the host row alignment in multi-line composers instead of forcing align-self:center')
+})
+
+test('formatCartModel and formatCartEffort format compact cartridge pill labels', () => {
+  assert.equal(formatCartModel('openai-codex/gpt-6.2-sol'), 'GPT-6.2-sol')
+  assert.equal(formatCartModel('xai/grok-4'), 'Grok-4')
+  assert.equal(formatCartModel('  '), '')
+  assert.equal(formatCartEffort('medium'), 'Med')
+  assert.equal(formatCartEffort('high'), 'High')
+  assert.equal(formatCartEffort('xhigh'), 'Max')
+  assert.equal(formatCartEffort('none'), 'Off')
+  assert.equal(formatCartEffort(''), '')
 })

@@ -39,7 +39,7 @@ export const host = {
 
 export const TITLEBAR_AREAS = { center: 'titleBar.center' }
 export const Contribute = props => props.children
-export const COMPOSER_AREAS = { top: 'top', leading: 'leading' }
+export const COMPOSER_AREAS = { top: 'top', leading: 'leading', actions: 'actions', modelPill: 'modelPill' }
 export const STATUSBAR_AREAS = { right: 'status' }
 export const PANES_AREA = 'panes'
 export const CHAT_EMPTY_AREA = 'empty'

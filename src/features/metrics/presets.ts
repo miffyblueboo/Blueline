@@ -90,3 +90,27 @@ export function matchesPreset(preset: ModelPreset, model: string, provider: stri
   const norm = model.trim().replace(/-fast$/, '')
   return Boolean(norm && preset.model.trim().replace(/-fast$/, '') === norm && (!preset.provider || preset.provider === provider) && effort !== null && clampPresetEffort(effort) === preset.effort)
 }
+
+const BRAND_PREFIXES: [RegExp, string][] = [
+  [/^gpt-/i, 'GPT-'], [/^glm-/i, 'GLM-'], [/^deepseek/i, 'DeepSeek'], [/^claude/i, 'Claude'],
+  [/^gemini/i, 'Gemini'], [/^grok/i, 'Grok'], [/^qwen/i, 'Qwen'], [/^o(\d)/i, 'o$1'],
+]
+
+export function formatCartModel(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  const slash = trimmed.lastIndexOf('/')
+  const base = slash >= 0 ? trimmed.slice(slash + 1).trim() : trimmed
+  for (const [re, replacement] of BRAND_PREFIXES) {
+    if (re.test(base)) return base.replace(re, replacement)
+  }
+  return base
+}
+
+const EFFORT_SHORT: Record<string, string> = {
+  none: 'Off', minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'Max', max: 'Max', ultra: 'Max',
+}
+
+export function formatCartEffort(raw: string): string {
+  return EFFORT_SHORT[raw.trim().toLowerCase()] ?? ''
+}
