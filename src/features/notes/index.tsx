@@ -1,24 +1,41 @@
 import {
   COMPOSER_AREAS, Popover, PopoverContent, PopoverTrigger, atom, host, useComposerSession, usePluginI18n, useValue,
-  type PluginContext, type PluginTranslate, type WritableAtom,
+  type PluginContext, type PluginTranslate, type RpcEvent, type WritableAtom,
 } from '@hermes/plugin-sdk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PLUGIN_ID } from '../../shared/i18n'
 import type { Settings } from '../../shared/settings'
-import { isCommand, noteBlock } from './format'
+import { isCommand, noteBlock, sameSend } from './format'
 import { belongsToComposer, isLive, isVisible, pickSelection, sameRange, scrollerOf, type Picked } from './selection'
-import { MAX_ATTACHED, createNoteStore, type Note, type NoteStore } from './store'
+import { MAX_ATTACHED, createNoteStore, readSaved, saved, type Note, type NoteStore } from './store'
 import { NOTE_HIGHLIGHT, notesCSS } from './style'
 
 export { notesMessages } from './messages'
 
 /** How long a selection must hold still before the comment bar appears. */
 export const SETTLE_MS = 180
+/** How often the focused composer with notes is read, to recognise its own send. */
+export const SEEN_MS = 200
+/** How often a sent message's composer is checked for Hermes putting the text back after a rejection. */
+export const FLIGHT_POLL_MS = 500
+/** After this long without a rejection the send counts as delivered. */
+export const FLIGHT_MS = 30_000
+/** How far a passage badge sits above the top of its last line. */
+const BADGE_RISE = 7
 
 interface Pending extends Picked {
   id: number
   address: string
   scroller: Element | null
+}
+
+/** Notes riding on a send until Hermes starts the turn or puts the text back. */
+interface Flight {
+  address: string
+  runtimeId: string
+  body: string
+  notes: Note[]
+  stops: (() => void)[]
 }
 
 interface NotesRuntime {
@@ -28,30 +45,25 @@ interface NotesRuntime {
   ui: { inputFocused: boolean; comment: string }
   open(picked: Picked, address: string): void
   commit(comment: string): Promise<void>
+  /** Keeps reading a composer while it has notes; returns the stop. */
+  watch(address: string): () => void
+  attach<Draft extends { text: string }>(draft: Draft): Promise<Draft>
   cancel(): void
   dispose(): void
 }
 
-const COUNTER_KEY = 'blueline.notes.next'
+const NOTES_KEY = 'blueline.notes.pending'
 
 function notify(message: string, kind: 'full') {
   host.notifyError?.(new Error(message), message, { id: 'blueline-notes-' + kind })
 }
 
-export function attachNotesToDraft<Draft extends { text: string }>(
-  store: NoteStore,
-  enabled: boolean,
-  draft: Draft,
-): Draft {
-  if (!enabled || isCommand(draft.text)) return draft
-  const address = host.state.focusedStoredSessionId.get() ?? host.state.focusedSessionId.get() ?? 'new'
-  const attached = store.attached(address)
-  if (!attached.length) return draft
-  const blocks = attached.map(note => note.block)
-  store.remove(address, blocks)
-  const payload = blocks.join('\n\n')
-  const body = draft.text.trim()
-  return { ...draft, text: body ? payload + '\n\n' + draft.text : payload }
+async function readDraft(address: string) {
+  try {
+    return (await host.composer?.getDraft?.(address)) ?? ''
+  } catch {
+    return null
+  }
 }
 
 // CSS Custom Highlights colour host text without touching host markup.
@@ -72,23 +84,67 @@ function createHighlight() {
   }
 }
 
+/**
+ * Hermes runs composer middleware without saying which session sends, whether the send went through,
+ * and not at all for a steer. So notes only ride on a send they can prove is the focused composer's own:
+ * that composer was just emptied and its last sighting matches the text. Anything else (a queued or
+ * background send, a steer) goes without notes, and they wait for the next message. A rejected send
+ * puts its notes back; a restart reloads them from plugin storage.
+ */
 function createNotesRuntime(ctx: PluginContext): NotesRuntime {
-  const store = createNoteStore(atom)
+  let seq = 0
+  const makeId = () => Date.now().toString(36) + '-' + (seq++).toString(36)
+  const store = createNoteStore(atom, readSaved(ctx.storage.get<unknown>(NOTES_KEY, []), makeId))
   const pending = atom<Pending | null>(null)
   const ui = { inputFocused: false, comment: '' }
   const highlight = createHighlight()
+  const seen = new Map<string, string>()
+  const flights = new Set<Flight>()
   let nextId = 1
   let committing = false
   const paint = () => {
     const draft = pending.get()?.range
     highlight.paint(draft ? [...store.ranges(), draft] : store.ranges())
   }
-  const stops = [store.state.listen(paint), pending.listen(paint)]
+  // Notes in flight are saved too: a restart mid-send brings them back rather than losing them.
+  const persist = () => {
+    ctx.storage.set(NOTES_KEY, [...store.state.get(), ...[...flights].flatMap(flight => flight.notes)].map(saved))
+  }
+  const stops = [store.state.listen(paint), pending.listen(paint), store.state.listen(persist)]
 
   function cancel() {
     ui.inputFocused = false
     ui.comment = ''
     if (pending.get()) pending.set(null)
+  }
+
+  function land(flight: Flight, rejected: boolean) {
+    if (!flights.delete(flight)) return
+    flight.stops.forEach(stop => stop())
+    if (rejected) store.restore(flight.notes)
+    persist()
+  }
+
+  function launch(flight: Flight) {
+    flights.add(flight)
+    persist()
+    flight.stops.push(ctx.onEvent('message.start', (event: RpcEvent) => {
+      if (event.session_id === flight.runtimeId && !event.replayed) land(flight, false)
+    }))
+    flight.stops.push(ctx.setTimeout(() => land(flight, false), FLIGHT_MS))
+    let stopPoll: (() => void) | undefined
+    flight.stops.push(() => stopPoll?.())
+    const poll = () => {
+      stopPoll = ctx.setTimeout(() => {
+        void readDraft(flight.address).then(text => {
+          if (!flights.has(flight)) return
+          // Hermes restores exactly the text it was given when the gateway rejects the send.
+          if (text !== null && text.trim() === flight.body) land(flight, true)
+          else poll()
+        })
+      }, FLIGHT_POLL_MS)
+    }
+    poll()
   }
 
   return {
@@ -108,17 +164,12 @@ function createNotesRuntime(ctx: PluginContext): NotesRuntime {
       committing = true
       try {
         const existing = store.attached(address)
-        if (existing.length >= MAX_ATTACHED) {
+        const again = existing.some(note => note.text === current.text)
+        if (!again && existing.length >= MAX_ATTACHED) {
           notify(ctx.i18n.t('notes.full', MAX_ATTACHED), 'full')
           return
         }
-        const saved = ctx.storage.get<unknown>(COUNTER_KEY, 1)
-        const next = typeof saved === 'number' && Number.isSafeInteger(saved) && saved > 0 ? saved : 1
-        const label = Math.max(next, ...existing.map(note => note.label + 1))
-        ctx.storage.set(COUNTER_KEY, label + 1)
-        const note = { label, text: current.text, comment: comment.trim() }
-        const block = noteBlock(note, number => ctx.i18n.t('notes.commentLabel', number))
-        store.add({ ...note, block, address, range: current.range, scroller: current.scroller })
+        store.add({ id: makeId(), address, text: current.text, comment: comment.trim(), range: current.range, scroller: current.scroller })
         cancel()
         window.getSelection?.()?.removeAllRanges?.()
         host.composer?.focus?.(address)
@@ -126,10 +177,55 @@ function createNotesRuntime(ctx: PluginContext): NotesRuntime {
         committing = false
       }
     },
+    watch(address) {
+      let stopped = false
+      let stopTimer: (() => void) | undefined
+      const tick = () => {
+        stopTimer = ctx.setTimeout(() => {
+          void readDraft(address).then(text => {
+            if (stopped) return
+            if (text !== null) seen.set(address, text)
+            tick()
+          })
+        }, SEEN_MS)
+      }
+      tick()
+      return () => {
+        stopped = true
+        stopTimer?.()
+        seen.delete(address)
+      }
+    },
+    async attach(draft) {
+      if (isCommand(draft.text)) return draft
+      const address = host.state.focusedStoredSessionId.get()
+      const runtimeId = host.state.focusedSessionId.get()
+      if (!address || !runtimeId) return draft
+      const notes = store.attached(address)
+      if (!notes.length || !sameSend(draft.text, seen.get(address))) return draft
+      // A send from the composer empties it first. Text still there means this send came from elsewhere.
+      const now = await readDraft(address)
+      if (now === null || now.trim()) return draft
+      // Re-read after the wait: a note removed meanwhile must not be sent.
+      const riding = store.attached(address)
+      if (!riding.length) return draft
+      seen.delete(address)
+      store.remove(address, riding.map(note => note.id))
+      launch({ address, runtimeId, body: draft.text.trim(), notes: riding, stops: [] })
+      const payload = riding.map((note, index) => noteBlock(
+        { label: index + 1, text: note.text, comment: note.comment },
+        label => ctx.i18n.t('notes.commentLabel', label),
+        label => ctx.i18n.t('notes.quoteLabel', label),
+      )).join('\n\n')
+      return { ...draft, text: draft.text.trimEnd() + '\n\n' + payload }
+    },
     dispose() {
+      // Stop saving first: tearing down must not wipe the notes a restart should bring back.
+      stops.forEach(stop => stop())
+      for (const flight of flights) flight.stops.forEach(stop => stop())
+      flights.clear()
       cancel()
       store.reset()
-      stops.forEach(stop => stop())
       highlight.dispose()
     },
   }
@@ -141,10 +237,6 @@ const QuoteIcon = () => <svg className="bl-note-lead" aria-hidden="true" width="
 const PlusIcon = () => <svg aria-hidden="true" width="12" height="12" viewBox="0 0 7 7" shapeRendering="crispEdges" fill="currentColor">
   <path d="M3 0h1v3h3v1H4v3H3V4H0V3h3z" />
 </svg>
-const CrossIcon = () => <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-  <path d="M2 2l6 6M8 2 2 8" />
-</svg>
-
 function BarBody({ t, runtime }: { t: PluginTranslate; runtime: NotesRuntime }) {
   const [comment, setComment] = useState('')
   const commit = () => void runtime.commit(comment)
@@ -245,18 +337,24 @@ function NoteBar({ ctx, runtime, address }: { ctx: PluginContext; runtime: Notes
   </>
 }
 
+const CrossIcon = () => <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+  <path d="M2 2l6 6M8 2 2 8" />
+</svg>
+
 /** Numbered marks at the end of each highlighted passage. They follow scrolling and hide when clipped. */
 function NoteBadges({ ctx, notes, motion }: { ctx: PluginContext; notes: readonly Note[]; motion: boolean }) {
   const origin = useRef<HTMLSpanElement>(null)
   const badges = useRef(new Map<string, HTMLSpanElement>())
+  // Numbered by place among all the session's notes, so a note restored without its passage keeps the count right.
+  const shown = notes.flatMap((note, index) => note.range ? [{ note, label: index + 1 }] : [])
 
   useEffect(() => {
-    if (!notes.length) return
+    if (!shown.length) return
     let stopTimer: (() => void) | undefined
     function place() {
       const offset = origin.current?.getBoundingClientRect()
-      for (const note of notes) {
-        const badge = badges.current.get(note.block)
+      for (const { note } of shown) {
+        const badge = badges.current.get(note.id)
         if (!badge) continue
         const rects = isLive(note.range) ? note.range.getClientRects() : undefined
         const last = rects?.length ? rects[rects.length - 1] : undefined
@@ -264,8 +362,9 @@ function NoteBadges({ ctx, notes, motion }: { ctx: PluginContext; notes: readonl
           badge.style.visibility = 'hidden'
           continue
         }
-        badge.style.left = last!.right - offset.left - 4 + 'px'
-        badge.style.top = last!.top - offset.top - 14 + 'px'
+        // A superscript past the passage's last character, above the line, clear of the text itself.
+        badge.style.left = last!.right - offset.left + 1 + 'px'
+        badge.style.top = last!.top - offset.top - BADGE_RISE + 'px'
         badge.style.visibility = 'visible'
       }
     }
@@ -284,37 +383,39 @@ function NoteBadges({ ctx, notes, motion }: { ctx: PluginContext; notes: readonl
     }
   }, [ctx, notes])
 
-  if (!notes.length) return null
+  if (!shown.length) return null
   return <>
     <span ref={origin} className="bl-note-origin" aria-hidden="true" />
-    {notes.map(note => <span key={note.block} aria-hidden="true" className={'bl-note-badge' + (motion ? ' bl-note-pop' : '')}
-      ref={node => { if (node) badges.current.set(note.block, node); else badges.current.delete(note.block) }}>{note.label}</span>)}
+    {shown.map(({ note, label }) => <span key={note.id} aria-hidden="true" className={'bl-note-badge' + (motion ? ' bl-note-pop' : '')}
+      ref={node => { if (node) badges.current.set(note.id, node); else badges.current.delete(note.id) }}>{label}</span>)}
   </>
 }
 
-function NoteChip({ t, store, address, notes, motion }: {
-  t: PluginTranslate; store: NoteStore; address: string; notes: readonly Note[]; motion: boolean
+function NoteChip({ t, store, address, notes, motion, waiting }: {
+  t: PluginTranslate; store: NoteStore; address: string; notes: readonly Note[]; motion: boolean; waiting: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const title = waiting ? t('notes.waitingHint') : t('notes.list')
   return <div className={'bl-note-chip' + (motion ? ' bl-note-pop' : '')}>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="bl-note-chip-main" aria-label={t('notes.list')} title={t('notes.list')}>
-          <span className="bl-note-num">{notes.length}</span>
+        <button type="button" className="bl-note-chip-main" aria-label={title} title={title}>
+          <QuoteIcon />
           <span>{t('notes.count', notes.length)}</span>
+          {waiting && <span className="bl-note-wait">· {t('notes.waiting')}</span>}
         </button>
       </PopoverTrigger>
       {open && <PopoverContent className="bl-note-list" variant="menu" side="top" align="start" sideOffset={8} aria-label={t('notes.list')}>
-        {notes.map(note => <div key={note.block} className="bl-note-row">
-          <span className="bl-note-num">{note.label}</span>
+        {notes.map((note, index) => <div key={note.id} className="bl-note-row">
+          <span className="bl-note-num">{index + 1}</span>
           <div><q>{note.text}</q>{note.comment && <small>{note.comment}</small>}</div>
           <button type="button" className="bl-note-x" aria-label={t('notes.remove')} title={t('notes.remove')}
-            onClick={() => store.remove(address, [note.block])}><CrossIcon /></button>
+            onClick={() => store.remove(address, [note.id])}><CrossIcon /></button>
         </div>)}
       </PopoverContent>}
     </Popover>
     <button type="button" className="bl-note-x" aria-label={t('notes.clear')} title={t('notes.clear')}
-      onClick={() => { setOpen(false); store.remove(address, notes.map(note => note.block)) }}><CrossIcon /></button>
+      onClick={() => { setOpen(false); store.remove(address, notes.map(note => note.id)) }}><CrossIcon /></button>
   </div>
 }
 
@@ -325,12 +426,17 @@ function Notes({ ctx, runtime, motion }: { ctx: PluginContext; runtime: NotesRun
   const focusedId = useValue(host.state.focusedSessionId)
   const focusedStored = useValue(host.state.focusedStoredSessionId)
   const focused = sessionId === focusedId && storedSessionId === focusedStored
+  const busy = useValue(host.state.busyBySession)
   const all = useValue(runtime.store.state)
   const notes = all.filter(note => note.address === address)
+  const watching = focused && notes.length > 0
+
+  useEffect(() => watching ? runtime.watch(address) : undefined, [runtime, address, watching])
 
   return <>
     <style>{notesCSS}</style>
-    {notes.length > 0 && <NoteChip t={t} store={runtime.store} address={address} notes={notes} motion={motion} />}
+    {notes.length > 0 && <NoteChip t={t} store={runtime.store} address={address} notes={notes} motion={motion}
+      waiting={Boolean(sessionId && busy[sessionId])} />}
     <NoteBadges ctx={ctx} notes={notes} motion={motion} />
     {focused && address !== 'new' && <NoteBar ctx={ctx} runtime={runtime} address={address} />}
   </>
@@ -357,7 +463,7 @@ export function registerNotes(ctx: PluginContext, { settings }: { settings: Sett
     area: COMPOSER_AREAS.middleware,
     data: {
       handler(draft: { text: string; attachments?: unknown[] }) {
-        return attachNotesToDraft(runtime.store, settings.state.get()['notes.enabled'], draft)
+        return settings.state.get()['notes.enabled'] ? runtime.attach(draft) : draft
       },
     },
   })

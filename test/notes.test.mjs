@@ -7,9 +7,9 @@ import { assertNoNestedHas } from './css-guards.mjs'
 import { loadSource } from './load-source.mjs'
 import { atom, host, mountSlot } from './mock-feature-runtime.mjs'
 
-const { cleanQuote, fenceFor, isCommand, noteBlock } = await loadSource(new URL('../src/features/notes/format.ts', import.meta.url))
+const { cleanQuote, isCommand, noteBlock, sameSend } = await loadSource(new URL('../src/features/notes/format.ts', import.meta.url))
 const { inTranscript, isLive, isVisible, pickSelection, sameRange, scrollerOf } = await loadSource(new URL('../src/features/notes/selection.ts', import.meta.url))
-const { MAX_ATTACHED, createNoteStore } = await loadSource(new URL('../src/features/notes/store.ts', import.meta.url))
+const { MAX_ATTACHED, createNoteStore, readSaved } = await loadSource(new URL('../src/features/notes/store.ts', import.meta.url))
 
 const stubs = new URL('./mock-feature-runtime.mjs', import.meta.url)
 const { outputFiles: [bundle] } = await build({
@@ -58,19 +58,53 @@ test('selected text keeps its indentation and one blank line between paragraphs'
   assert.equal(cleanQuote(' \n \n'), '')
 })
 
-test('an annotation formats its quote and comment cleanly and can be removed from the store', () => {
-  const text = '  code\n````js\nexample()\n````'
-  const block = noteBlock({ label: 3, text, comment: '看这里' }, n => '评论 ' + n + '：')
-  assert.equal(fenceFor(text), '`````')
-  assert.equal(block, '`````quote blueline-note 3\n评论 3：看这里\n' + text + '\n`````')
+test('an annotation formats its quote and comment cleanly without code fences and can be removed from the store', () => {
+  const text = '  code\n\nsecond line'
+  const block = noteBlock({ label: 3, text, comment: '看这里' }, n => '评论 ' + n + '：', n => '引用 ' + n + '：')
+  assert.equal(block, '评论 3：看这里\n>   code\n>\n> second line')
+  assert.doesNotMatch(noteBlock({ label: 1, text: '```js\nx\n```', comment: '````' }, String), /```/)
+  const noComment = noteBlock({ label: 2, text: 'quoted', comment: '' }, n => '评论 ' + n + '：', n => '引用 ' + n + '：')
+  assert.equal(noComment, '引用 2：\n> quoted')
   const store = createNoteStore(atom)
-  store.add({ label: 3, text, comment: '看这里', block, address: 'a', range: null, scroller: null })
-  assert.deepEqual(store.attached('a').map(note => [note.text, note.comment]), [[text, '看这里']])
+  const note = (id, address, text, comment = '') => ({ id, address, text, comment, range: null, scroller: null })
+  store.add(note('1', 'a', text, '看这里'))
+  assert.deepEqual(store.attached('a').map(item => [item.text, item.comment]), [[text, '看这里']])
   assert.deepEqual(store.attached('b'), [])
-  store.remove('a', [block])
+  // The same passage again updates its note in place.
+  store.add(note('2', 'a', 'other'))
+  store.add(note('3', 'a', text, 'changed'))
+  assert.deepEqual(store.attached('a').map(item => [item.id, item.comment]), [['1', 'changed'], ['2', '']])
+  // A failed send puts its notes back ahead of newer ones.
+  store.remove('a', ['1'])
+  store.restore([note('1', 'a', text, 'changed')])
+  assert.deepEqual(store.attached('a').map(item => item.id), ['1', '2'])
+  store.remove('a', ['1', '2'])
   assert.deepEqual(store.attached('a'), [])
   const refs = noteBlock({ label: 4, text: '@terminal:`tab` or @diff', comment: '@file:report.txt' }, n => 'Comment ' + n + ': ')
-  assert.match(refs, /＠file:report\.txt\n＠terminal:`tab` or ＠diff/)
+  assert.match(refs, /＠file:report\.txt\n> ＠terminal:`tab` or ＠diff/)
+})
+
+test('saved notes survive a restart only when well formed', () => {
+  const good = { id: 'k', address: 'a', text: 'x', comment: '' }
+  const makeId = () => 'new'
+  assert.deepEqual(readSaved([good, { ...good, text: '' }, { ...good, address: '' }, null, 'junk'], makeId),
+    [{ ...good, range: null, scroller: null }])
+  // Notes saved by the previous version had labels and no ids.
+  assert.deepEqual(readSaved([{ address: 'a', label: 6, text: 'x', comment: '', block: '引用 6：\n> x' }], makeId),
+    [{ id: 'new', address: 'a', text: 'x', comment: '', range: null, scroller: null }])
+  assert.deepEqual(readSaved('junk', makeId), [])
+})
+
+test('a send matches the composer it was last seen in', () => {
+  assert.equal(sameSend('my question', 'my question'), true)
+  // The poll lags the last keystrokes either way.
+  assert.equal(sameSend('my question?', 'my question'), true)
+  assert.equal(sameSend('my question', 'my question?'), true)
+  assert.equal(sameSend('other session text', 'my question'), false)
+  // An empty sighting proves nothing.
+  assert.equal(sameSend('anything', ''), false)
+  assert.equal(sameSend('anything', undefined), false)
+  assert.equal(sameSend('  ', '  '), false)
 })
 
 test('slash commands stay distinct from absolute paths', () => {
@@ -126,7 +160,7 @@ test('notes find their scroller and hide once clipped or detached', () => {
   assert.equal(sameRange(range, rangeOver(replyText, 1)), false)
 })
 
-test('notes stay out of the composer draft and attach via middleware on submit', async t => {
+test('notes stay out of the composer and ride only on the focused composer own send', async t => {
   const listeners = new Map()
   const track = target => Object.assign(target, {
     addEventListener(type, fn) { listeners.set(type, fn) },
@@ -137,12 +171,14 @@ test('notes stay out of the composer draft and attach via middleware on submit',
   globalThis.document = track({})
   globalThis.getComputedStyle = node => node
   const address = host.state.focusedStoredSessionId.get()
+  const runtimeId = host.state.focusedSessionId.get()
   const notices = []
-  let insertCalled = 0
+  const drafts = new Map()
   let focused = null
   host.composer = {
-    getDraft: async () => '',
-    insertText: async () => { insertCalled++; return true },
+    getDraft: async id => drafts.get(id) ?? null,
+    setDraft: async () => { throw new Error('notes must not write the composer') },
+    insertText: async () => { throw new Error('notes must not write the composer') },
     focus: target => { focused = target },
     submit: () => true,
   }
@@ -156,6 +192,7 @@ test('notes stay out of the composer draft and attach via middleware on submit',
   })
   const slots = new Map()
   const timers = new Map()
+  const events = new Map()
   const disposers = []
   const storage = new Map()
   const settings = { state: atom({ 'notes.enabled': true, motion: 'full' }) }
@@ -166,14 +203,33 @@ test('notes stay out of the composer draft and attach via middleware on submit',
       timers.set(callback, ms)
       return () => timers.delete(callback)
     },
+    onEvent(type, listener) {
+      events.set(listener, type)
+      return () => events.delete(listener)
+    },
     storage: { get: (key, fallback) => storage.get(key) ?? fallback, set: (key, value) => storage.set(key, value) },
-    i18n: { t: (key, label) => key === 'notes.commentLabel' ? '评论 ' + label + '：' : key },
+    i18n: { t: (key, label) => key === 'notes.commentLabel' ? '评论 ' + label + '：' : key === 'notes.quoteLabel' ? '引用 ' + label + '：' : key },
   }
+  const flush = () => new Promise(resolve => setImmediate(resolve))
+  async function fire(ms) {
+    const due = [...timers].filter(([, delay]) => delay === ms)
+    for (const [callback] of due) {
+      timers.delete(callback)
+      callback()
+    }
+    await flush()
+    return due.length
+  }
+  const emit = (type, event) => [...events].filter(([, kind]) => kind === type).forEach(([listener]) => listener(event))
+
   const runtime = notes.registerNotes(ctx, { settings })
   assert.deepEqual([...slots.keys()], ['notes', 'notes-middleware'])
   const middleware = slots.get('notes-middleware').data.handler
-  const view = mountSlot(slots.get('notes').render)
+  let view = mountSlot(slots.get('notes').render)
   const origin = view.elements.find(node => node.props.className === 'bl-note-origin').props.ref
+  const bindOrigins = mounted => mounted.elements
+    .filter(node => node.props.className === 'bl-note-origin')
+    .forEach(node => { node.props.ref.current = origin.current })
   function settle() {
     listeners.get('selectionchange')()
     listeners.get('selectionchange')()
@@ -192,24 +248,69 @@ test('notes stay out of the composer draft and attach via middleware on submit',
   assert.equal(runtime.pending.get().address, address)
   await runtime.commit('  看这里 ')
   assert.equal(runtime.pending.get(), null)
-  assert.equal(insertCalled, 0, 'committing a note must not dump raw markdown into the editable composer draft')
   assert.equal(focused, address)
-  assert.equal(runtime.store.attached(address).length, 1)
   assert.equal(runtime.store.attached(address)[0].comment, '看这里')
-  assert.equal(storage.get('blueline.notes.next'), 2)
+  assert.equal(storage.has('blueline.notes.next'), false, 'numbers restart with every message')
+  assert.deepEqual(storage.get('blueline.notes.pending').map(note => [note.text, note.comment]), [['selected words', '看这里']])
 
-  // Slash commands pass through untouched and preserve attached notes.
-  assert.deepEqual(middleware({ text: '/model' }), { text: '/model' })
+  // The chip and the composer watcher appear once the session has notes.
+  view.unmount()
+  view = mountSlot(slots.get('notes').render)
+  bindOrigins(view)
+  assert.ok(view.classes.some(name => name.startsWith('bl-note-chip')))
+  drafts.set(address, 'My follow-up')
+  assert.equal(await fire(notes.SEEN_MS), 1)
+
+  // The chip shows the count once, not a second number next to the passage badges.
+  assert.equal(view.elements.some(node => node.props.className === 'bl-note-num'), false)
+
+  // Slash commands pass through and keep the notes.
+  assert.deepEqual(await middleware({ text: '/model' }), { text: '/model' })
+  // A send whose text the composer never showed (a background or queued send) goes without notes.
+  assert.deepEqual(await middleware({ text: 'queued elsewhere' }), { text: 'queued elsewhere' })
+  // The composer still holds its text: this send did not come from it.
+  assert.deepEqual(await middleware({ text: 'My follow-up' }), { text: 'My follow-up' })
   assert.equal(runtime.store.attached(address).length, 1)
 
-  // Normal submit prepends attached notes and clears the store.
-  const sent = middleware({ text: 'My follow-up' })
-  assert.equal(sent.text, '```quote blueline-note 1\n评论 1：看这里\nselected words\n```\n\nMy follow-up')
+  // The composer's own send: Hermes empties it, then runs the middleware.
+  drafts.set(address, '')
+  const sent = await middleware({ text: 'My follow-up', attachments: [] })
+  assert.deepEqual(sent, { text: 'My follow-up\n\n评论 1：看这里\n> selected words', attachments: [] })
   assert.equal(runtime.store.attached(address).length, 0)
+  assert.equal(storage.get('blueline.notes.pending').length, 1, 'in-flight notes stay saved until the send lands')
+
+  // Rejected: Hermes puts the text back in the composer, and the notes come back with it.
+  drafts.set(address, 'My follow-up')
+  await fire(notes.FLIGHT_POLL_MS)
+  assert.equal(runtime.store.attached(address).length, 1)
+  assert.equal(events.size, 0)
+
+  // Accepted: the turn starts in that session, and the notes are gone for good.
+  // A second note is numbered within this message: 1, 2, never a running total.
+  selection = selectionOver(replyText, 'second passage', rangeOver(replyText, 2))
+  settle()
+  await runtime.commit('')
+  await fire(notes.SEEN_MS)
+  drafts.set(address, '')
+  assert.equal((await middleware({ text: 'My follow-up' })).text,
+    'My follow-up\n\n评论 1：看这里\n> selected words\n\n引用 2：\n> second passage')
+  assert.equal(runtime.store.attached(address).length, 0)
+  emit('message.start', { session_id: 'another-runtime' })
+  assert.equal(events.size, 1)
+  emit('message.start', { session_id: runtimeId, replayed: true })
+  assert.equal(events.size, 1)
+  emit('message.start', { session_id: runtimeId })
+  assert.equal(events.size, 0)
+  assert.deepEqual(storage.get('blueline.notes.pending'), [])
+  await fire(notes.FLIGHT_POLL_MS)
+  assert.equal(runtime.store.attached(address).length, 0)
+  view.unmount()
 
   // Reaching MAX_ATTACHED notifies notes.full and keeps pending open.
+  view = mountSlot(slots.get('notes').render)
+  bindOrigins(view)
   for (let i = 0; i < MAX_ATTACHED; i++) {
-    runtime.store.add({ label: i + 1, text: 'filled', comment: '', block: noteBlock({ label: i + 1, text: 'filled', comment: '' }, String), address, range: null, scroller: null })
+    runtime.store.add({ id: 'f' + i, address, text: 'filled ' + i, comment: '', range: null, scroller: null })
   }
   selection = selectionOver(replyText, 'overflow', rangeOver(replyText, 1))
   settle()
@@ -217,11 +318,18 @@ test('notes stay out of the composer draft and attach via middleware on submit',
   assert.equal(runtime.pending.get().text, 'overflow')
   assert.equal(notices.at(-1), 'notes.full')
 
+  // Tearing down keeps the saved notes for the next start.
   view.unmount()
   disposers.forEach(dispose => dispose())
+  assert.equal(storage.get('blueline.notes.pending').length, MAX_ATTACHED)
   assert.equal(listeners.size, 0)
   assert.equal(timers.size, 0)
+  assert.equal(events.size, 0)
   assert.equal(settings.state.count(), 0)
+
+  const restarted = notes.registerNotes({ ...ctx, register() {}, onDispose() {} }, { settings: { state: atom({ 'notes.enabled': true }) } })
+  assert.equal(restarted.store.attached(address).length, MAX_ATTACHED)
+  restarted.dispose()
 })
 
 test('note styles use shared radii, no host data selectors and no nested :has()', async () => {

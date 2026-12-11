@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { loadSource } from './load-source.mjs'
 
 const {
-  PRESET_STORAGE_KEY, addPreset, loadPresets, matchesPreset, normalizeCatalog, removePreset, savePresets,
+  CUSTOM_MODELS_STORAGE_KEY, HIDDEN_MODELS_STORAGE_KEY, PRESET_STORAGE_KEY,
+  addCustomModel, addPreset, loadCustomModels, loadHiddenModels, loadPresets,
+  matchesPreset, mergeCustomModels, modelKey, normalizeCatalog, normalizeCustomSlug,
+  removeCustomModel, removePreset, saveCustomModels, saveHiddenModels, savePresets,
+  toggleHiddenModel,
 } = await loadSource(new URL('../src/features/metrics/presets.ts', import.meta.url))
 
 test('model console presets start empty for user creation, normalize providers, persist in storage and match active combinations', () => {
@@ -121,4 +126,79 @@ test('formatCartModel and formatCartEffort format compact cartridge pill labels'
   assert.equal(formatCartEffort('xhigh'), 'Max')
   assert.equal(formatCartEffort('none'), 'Off')
   assert.equal(formatCartEffort(''), '')
+})
+
+test('custom models and hidden model visibility persist cleanly and merge into authenticated providers', () => {
+  assert.equal(normalizeCustomSlug('  org/model:v1  '), 'org/model:v1')
+  assert.equal(normalizeCustomSlug('bad model'), '')
+  assert.equal(normalizeCustomSlug('   '), '')
+
+  const bag = new Map()
+  const storage = {
+    get: (k, fallback) => (bag.has(k) ? bag.get(k) : fallback),
+    set: (k, v) => bag.set(k, v),
+  }
+
+  let customs = loadCustomModels(storage)
+  assert.deepEqual(customs, [])
+  customs = addCustomModel(customs, 'openai', 'gpt-6.3-mini')
+  customs = addCustomModel(customs, 'openai', 'gpt-6.3-mini')
+  customs = addCustomModel(customs, 'other-unauthed', 'ghost-model')
+  customs = addCustomModel(customs, 'openai', 'has space')
+  saveCustomModels(storage, customs)
+  assert.ok(bag.has(CUSTOM_MODELS_STORAGE_KEY))
+  assert.deepEqual(loadCustomModels(storage), [
+    { provider: 'openai', model: 'gpt-6.3-mini' },
+    { provider: 'other-unauthed', model: 'ghost-model' },
+  ])
+
+  const base = normalizeCatalog({
+    provider: 'openai',
+    model: 'gpt-6.2-sol',
+    providers: [{ slug: 'openai', name: 'OpenAI', authenticated: true, models: ['gpt-6.2-sol'] }],
+  })
+  const merged = mergeCustomModels(base, customs)
+  assert.deepEqual(merged.providers[0].models, ['gpt-6.2-sol', 'gpt-6.3-mini'])
+  assert.equal(merged.choices.some(c => c.model === 'ghost-model'), false)
+
+  const trimmed = removeCustomModel(customs, 'openai', 'gpt-6.3-mini')
+  assert.equal(trimmed.length, 1)
+
+  let hidden = loadHiddenModels(storage)
+  hidden = toggleHiddenModel(hidden, 'openai', 'gpt-6.2-sol')
+  assert.deepEqual(hidden, [modelKey('openai', 'gpt-6.2-sol')])
+  saveHiddenModels(storage, hidden)
+  assert.ok(bag.has(HIDDEN_MODELS_STORAGE_KEY))
+  assert.deepEqual(loadHiddenModels(storage), ['openai::gpt-6.2-sol'])
+  assert.deepEqual(toggleHiddenModel(hidden, 'openai', 'gpt-6.2-sol'), [])
+})
+
+test('metricsCSS includes Scheme C in-LCD action bar without host data selectors', () => {
+  assert.match(metricsCSS, /\.bl-gb-lcd-bar\{/)
+  assert.match(metricsCSS, /\.bl-gb-lcd-act\{/)
+  assert.doesNotMatch(metricsCSS, /\[data-/)
+})
+
+test('authenticated providers with empty model lists remain selectable for custom models', () => {
+  const catalog = normalizeCatalog({
+    provider: 'openai',
+    model: 'gpt-6.2-sol',
+    providers: [
+      { slug: 'openai', name: 'OpenAI', authenticated: true, models: ['gpt-6.2-sol'] },
+      { slug: 'custom-endpoint', name: 'Custom Endpoint', authenticated: true, models: [] },
+      { slug: 'unauthed', name: 'Unauthed', authenticated: false, models: [] },
+    ],
+  })
+  assert.deepEqual(catalog.providers.map(p => p.slug), ['openai', 'custom-endpoint'])
+  const merged = mergeCustomModels(catalog, [{ provider: 'custom-endpoint', model: 'my-org/model-v1' }])
+  assert.deepEqual(merged.providers.find(p => p.slug === 'custom-endpoint')?.models, ['my-org/model-v1'])
+  assert.equal(merged.choices.some(c => c.provider === 'custom-endpoint' && c.model === 'my-org/model-v1'), true)
+})
+
+test('ContextCard guards Enter submit against disabled state and serializes catalog refreshes', async () => {
+  const source = await readFile(new URL('../src/features/metrics/card.tsx', import.meta.url), 'utf8')
+  assert.match(source, /function handleSubmitCustom\(\)\s*\{\s*if \(switchBusy \|\| gateway !== 'open'\) return/)
+  assert.match(source, /if \(e\.key === 'Enter' && !e\.nativeEvent\.isComposing\) handleSubmitCustom\(\)/)
+  assert.ok((source.match(/const reqId = \+\+catalogRequestId\.current/g) ?? []).length >= 2,
+    'initial model.options load and handleRefreshModels must share catalogRequestId so stale initial replies never overwrite manual refreshes')
 })

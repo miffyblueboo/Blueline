@@ -10,9 +10,11 @@ import {
   type EffortState, type Level, type ReportedLevel,
 } from '../effort/model'
 import {
-  addPreset, loadPresets, matchesPreset, normalizeCatalog,
-  providerForModel, removePreset, savePresets, shortProviderLabel,
-  type ModelPreset, type NormalizedCatalog, type RawModelOptions,
+  addCustomModel, addPreset, loadCustomModels, loadHiddenModels, loadPresets, matchesPreset,
+  mergeCustomModels, modelKey, normalizeCatalog, normalizeCustomSlug, providerForModel,
+  removeCustomModel, removePreset, saveCustomModels, saveHiddenModels, savePresets,
+  shortProviderLabel, toggleHiddenModel,
+  type CustomModelEntry, type ModelPreset, type NormalizedCatalog, type RawModelOptions,
 } from './presets'
 
 import type { DraftSwitch } from './index'
@@ -182,6 +184,12 @@ export function ContextCard({
   const [selectedModel, setSelectedModel] = useState<string>(() => hostModel || seedCat.currentModel || '')
   const [selectedProvider, setSelectedProvider] = useState<string>(seedProv)
   const [presets, setPresets] = useState<ModelPreset[]>(() => loadPresets(ctx.storage))
+  const [customModels, setCustomModels] = useState<CustomModelEntry[]>(() => loadCustomModels(ctx.storage))
+  const [hiddenKeys, setHiddenKeys] = useState<string[]>(() => loadHiddenModels(ctx.storage))
+  const [lcdMode, setLcdMode] = useState<'normal' | 'add' | 'edit'>('normal')
+  const [refreshingModels, setRefreshingModels] = useState(false)
+  const [customProv, setCustomProv] = useState('')
+  const [customInput, setCustomInput] = useState('')
   const [adding, setAdding] = useState(false)
   const [draftName, setDraftName] = useState('')
   const [busySwitch, setBusySwitch] = useState(false)
@@ -198,8 +206,16 @@ export function ContextCard({
   const switchBusy = busySwitch || draftHere?.status === 'switching' || liveEffort.saving
   const routeRef = useRef<Promise<PluginProfileRoute | undefined> | null>(null)
   const selectionRevision = useRef(0)
+  const catalogRequestId = useRef(0)
+  const mountedRef = useRef(true)
   const lastSessionModel = useRef('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const customInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   useEffect(() => {
     if (hostModel) {
@@ -211,6 +227,10 @@ export function ContextCard({
   useEffect(() => {
     if (adding) inputRef.current?.focus()
   }, [adding])
+
+  useEffect(() => {
+    if (lcdMode === 'add') customInputRef.current?.focus()
+  }, [lcdMode])
 
   // Resolve target profile route once per connection/profile.
   useEffect(() => {
@@ -225,6 +245,7 @@ export function ContextCard({
   useEffect(() => {
     if (gateway !== 'open') return
     let cancelled = false
+    const reqId = ++catalogRequestId.current
     if (seedCat.choices.length === 0) setLoadingModels(true)
     const load = async () => {
       try {
@@ -232,29 +253,35 @@ export function ContextCard({
         const raw = await requestGateway<RawModelOptions>('model.options', {
           explicit_only: true, ...(sessionId ? { session_id: sessionId } : { profile: activeProfile }),
         })
-        if (cancelled) return
+        if (cancelled || !mountedRef.current || catalogRequestId.current !== reqId) return
         const norm = normalizeCatalog(raw)
         setCatalog(norm)
         onCatalogLoaded?.(norm)
         if (selectionRevision.current !== revision) return
         const curModel = sessionId ? lastSessionModel.current || norm.currentModel : host.state.model.get() || norm.currentModel
         const curProv = providerForModel(norm, curModel)
+        const fallbackProv = norm.providers.find(p => p.models.length > 0) ?? norm.providers[0]
         if (curModel) setSelectedModel(curModel)
         if (curProv) {
           setSelectedProvider(curProv)
           setFilterProv(prev => (prev && norm.providers.some(p => p.slug === prev) ? prev : curProv))
-        } else if (norm.providers[0]) {
-          setFilterProv(prev => (prev && norm.providers.some(p => p.slug === prev) ? prev : norm.providers[0].slug))
+        } else if (fallbackProv) {
+          setFilterProv(prev => (prev && norm.providers.some(p => p.slug === prev) ? prev : fallbackProv.slug))
         }
         setPresets(loadPresets(ctx.storage))
+        setCustomModels(loadCustomModels(ctx.storage))
+        setHiddenKeys(loadHiddenModels(ctx.storage))
       } catch {
         // Keep fallback state silently when gateway refuses or is busy.
       } finally {
-        if (!cancelled) setLoadingModels(false)
+        if (!cancelled && mountedRef.current && catalogRequestId.current === reqId) setLoadingModels(false)
       }
     }
     void load()
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      catalogRequestId.current++
+    }
   }, [ctx.storage, gateway, activeConn, activeProfile, connectionId, profile, sessionId])
 
   // Bind live reasoning effort session when focused on an active session.
@@ -402,17 +429,110 @@ export function ContextCard({
     savePresets(ctx.storage, next)
   }
 
-  const activeTabProv = filterProv && catalog.providers.some(p => p.slug === filterProv)
+  const mergedCatalog = mergeCustomModels(catalog, customModels)
+  const customSet = new Set(customModels.map(c => modelKey(c.provider, c.model)))
+  const hiddenSet = new Set(hiddenKeys)
+
+  const activeTabProv = filterProv && mergedCatalog.providers.some(p => p.slug === filterProv)
     ? filterProv
-    : (selectedProvider && catalog.providers.some(p => p.slug === selectedProvider)
+    : (selectedProvider && mergedCatalog.providers.some(p => p.slug === selectedProvider)
       ? selectedProvider
-      : (catalog.providers[0]?.slug ?? ''))
-  const visibleModels = activeTabProv
-    ? catalog.choices.filter(c => c.provider === activeTabProv)
-    : catalog.choices
+      : (mergedCatalog.providers.find(p => p.models.length > 0)?.slug ?? mergedCatalog.providers[0]?.slug ?? ''))
+  const allTabModels = activeTabProv
+    ? mergedCatalog.choices.filter(c => c.provider === activeTabProv)
+    : mergedCatalog.choices
+  const visibleModels = allTabModels.filter(c => !hiddenSet.has(modelKey(c.provider, c.model)))
+
+  async function handleRefreshModels() {
+    if (refreshingModels || gateway !== 'open') return
+    const reqId = ++catalogRequestId.current
+    setRefreshingModels(true)
+    setStatusNote(t('metrics.refreshingModels'))
+    try {
+      const raw = await requestGateway<RawModelOptions>('model.options', {
+        explicit_only: true, refresh: true, ...(sessionId ? { session_id: sessionId } : { profile: activeProfile }),
+      })
+      if (!mountedRef.current || catalogRequestId.current !== reqId) return
+      const norm = normalizeCatalog(raw)
+      setCatalog(norm)
+      onCatalogLoaded?.(norm)
+      setLoadingModels(false)
+      const fallbackProv = norm.providers.find(p => p.models.length > 0) ?? norm.providers[0]
+      if (filterProv && !norm.providers.some(p => p.slug === filterProv) && fallbackProv) {
+        setFilterProv(fallbackProv.slug)
+      }
+      setStatusNote(t('metrics.refreshedModels'))
+    } catch {
+      if (!mountedRef.current || catalogRequestId.current !== reqId) return
+      setStatusNote(t('metrics.refreshError'))
+    } finally {
+      if (mountedRef.current && catalogRequestId.current === reqId) setRefreshingModels(false)
+    }
+  }
+
+  function handleToggleAddCustom() {
+    if (lcdMode === 'add') {
+      setLcdMode('normal')
+      return
+    }
+    setPendingConfirm(null)
+    setCustomProv(activeTabProv || mergedCatalog.providers[0]?.slug || '')
+    setCustomInput('')
+    setLcdMode('add')
+  }
+
+  function handleSubmitCustom() {
+    if (switchBusy || gateway !== 'open') return
+    const slug = normalizeCustomSlug(customInput)
+    const targetProv = customProv || activeTabProv || mergedCatalog.providers[0]?.slug || ''
+    if (!slug || !targetProv) {
+      setStatusNote(t('metrics.invalidModelId'))
+      return
+    }
+    const baseProv = catalog.providers.find(p => p.slug === targetProv)
+    if (!baseProv?.models.includes(slug)) {
+      const nextCustoms = addCustomModel(customModels, targetProv, slug)
+      setCustomModels(nextCustoms)
+      saveCustomModels(ctx.storage, nextCustoms)
+    }
+    const key = modelKey(targetProv, slug)
+    if (hiddenSet.has(key)) {
+      const nextHidden = hiddenKeys.filter(k => k !== key)
+      setHiddenKeys(nextHidden)
+      saveHiddenModels(ctx.storage, nextHidden)
+    }
+    setFilterProv(targetProv)
+    setLcdMode('normal')
+    setCustomInput('')
+    void switchModelAndEffort(slug, targetProv)
+  }
+
+  function handleDeleteCustom(provider: string, model: string) {
+    const nextCustoms = removeCustomModel(customModels, provider, model)
+    setCustomModels(nextCustoms)
+    saveCustomModels(ctx.storage, nextCustoms)
+    const key = modelKey(provider, model)
+    if (hiddenSet.has(key)) {
+      const nextHidden = hiddenKeys.filter(k => k !== key)
+      setHiddenKeys(nextHidden)
+      saveHiddenModels(ctx.storage, nextHidden)
+    }
+  }
+
+  function handleToggleHidden(provider: string, model: string) {
+    const next = toggleHiddenModel(hiddenKeys, provider, model)
+    setHiddenKeys(next)
+    saveHiddenModels(ctx.storage, next)
+  }
+
+  function handleResetVisibility() {
+    setHiddenKeys([])
+    saveHiddenModels(ctx.storage, [])
+  }
 
   const activeProvLabel = selectedProvider ? shortProviderLabel(selectedProvider).toUpperCase() : 'MODEL'
   const blinking = settings.motion === 'full'
+  const spinning = refreshingModels && settings.motion !== 'off'
 
   return (
     <div className="bl-gb-shell" aria-labelledby={titleId}>
@@ -504,20 +624,6 @@ export function ContextCard({
               <span>{draftHere ? t('metrics.' + draftHere.status) : statusNote ?? activeProvLabel}</span>
             </div>
             <div className="bl-gb-lcd">
-              {catalog.providers.length > 0 && (
-                <div className="bl-gb-lcd-tabs">
-                  {catalog.providers.map(p => (
-                    <button
-                      key={p.slug}
-                      type="button"
-                      className={'bl-gb-lcd-tab' + (activeTabProv === p.slug ? ' bl-gb-lcd-tab-on' : '')}
-                      onClick={() => setFilterProv(p.slug)}>
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-
               {pendingConfirm ? (
                 <div className="bl-gb-confirm">
                   <p>{pendingConfirm.message}</p>
@@ -537,31 +643,204 @@ export function ContextCard({
                     </button>
                   </div>
                 </div>
-              ) : (
-                <div className="bl-gb-lcd-list">
-                  {loadingModels && visibleModels.length === 0 ? (
-                    <div className="bl-gb-lcd-empty">{t('metrics.loadingModels')}</div>
-                  ) : visibleModels.length === 0 ? (
-                    <div className="bl-gb-lcd-empty">{selectedModel || t('metrics.noModels')}</div>
-                  ) : visibleModels.map(item => {
-                    const isActive = item.model === selectedModel && (!selectedProvider || item.provider === selectedProvider)
-                    return (
-                      <button
-                        key={item.provider + '::' + item.model}
-                        type="button"
-                        className={'bl-gb-lcd-row' + (isActive ? ' bl-gb-lcd-row-on' : '')}
-                        disabled={switchBusy || gateway !== 'open'}
-                        onClick={() => void switchModelAndEffort(item.model, item.provider)}>
-                        <span className="bl-gb-lcd-name" title={item.model}>
-                          <span className={isActive && blinking ? 'bl-gb-blink' : undefined}>{isActive ? '▶ ' : '  '}</span>
-                          {item.model}
-                        </span>
-                        <small>{item.provLabel}</small>
+              ) : lcdMode === 'add' ? (
+                <>
+                  <div className="bl-gb-lcd-mode-head">
+                    <span>{t('metrics.addCustomTitle')}</span>
+                    <button type="button" className="bl-gb-lcd-mini" onClick={() => setLcdMode('normal')}>
+                      {t('metrics.back')}
+                    </button>
+                  </div>
+                  <div className="bl-gb-lcd-form">
+                    <div>
+                      <div className="bl-gb-lcd-label">{t('metrics.customProviderLabel')}</div>
+                      <div className="bl-gb-lcd-tabs">
+                        {mergedCatalog.providers.map(p => (
+                          <button
+                            key={p.slug}
+                            type="button"
+                            className={'bl-gb-lcd-tab' + ((customProv || activeTabProv) === p.slug ? ' bl-gb-lcd-tab-on' : '')}
+                            onClick={() => setCustomProv(p.slug)}>
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="bl-gb-lcd-label">{t('metrics.customModelLabel')}</div>
+                      <input
+                        ref={customInputRef}
+                        className="bl-gb-lcd-input"
+                        type="text"
+                        value={customInput}
+                        maxLength={120}
+                        placeholder={t('metrics.customModelPlaceholder')}
+                        onChange={e => setCustomInput(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleSubmitCustom()
+                          if (e.key === 'Escape') { e.stopPropagation(); setLcdMode('normal') }
+                        }}
+                      />
+                    </div>
+                    <div className="bl-gb-lcd-form-foot">
+                      <button type="button" className="bl-gb-lcd-mini" onClick={() => setLcdMode('normal')}>
+                        {t('metrics.confirmNo')}
                       </button>
-                    )
-                  })}
-                </div>
+                      <button
+                        type="button"
+                        className="bl-gb-lcd-mini bl-gb-lcd-mini-on"
+                        disabled={switchBusy || gateway !== 'open'}
+                        onClick={handleSubmitCustom}>
+                        {t('metrics.customAddAndUse')}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : lcdMode === 'edit' ? (
+                <>
+                  <div className="bl-gb-lcd-mode-head">
+                    <span>{t('metrics.editModelsTitle', visibleModels.length, allTabModels.length)}</span>
+                    <span className="bl-gb-lcd-mode-acts">
+                      {hiddenKeys.length > 0 && (
+                        <button type="button" className="bl-gb-lcd-mini" onClick={handleResetVisibility}>
+                          {t('metrics.resetVisibility')}
+                        </button>
+                      )}
+                      <button type="button" className="bl-gb-lcd-mini bl-gb-lcd-mini-on" onClick={() => setLcdMode('normal')}>
+                        {t('metrics.doneEditing')}
+                      </button>
+                    </span>
+                  </div>
+                  {mergedCatalog.providers.length > 0 && (
+                    <div className="bl-gb-lcd-tabs">
+                      {mergedCatalog.providers.map(p => (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          className={'bl-gb-lcd-tab' + (activeTabProv === p.slug ? ' bl-gb-lcd-tab-on' : '')}
+                          onClick={() => setFilterProv(p.slug)}>
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="bl-gb-lcd-list">
+                    {allTabModels.map(item => {
+                      const key = modelKey(item.provider, item.model)
+                      const visible = !hiddenSet.has(key)
+                      const isCustom = customSet.has(key)
+                      return (
+                        <div key={key} className="bl-gb-lcd-edit-row">
+                          <button
+                            type="button"
+                            className={'bl-gb-lcd-row' + (visible ? '' : ' bl-gb-lcd-row-hidden')}
+                            onClick={() => handleToggleHidden(item.provider, item.model)}>
+                            <span className="bl-gb-lcd-name" title={item.model}>
+                              <span className="bl-gb-lcd-check">{visible ? '[✓]' : '[ ]'}</span>
+                              <span>{item.model}</span>
+                              {isCustom && <span className="bl-gb-lcd-tag">{t('metrics.customTag')}</span>}
+                            </span>
+                            {!isCustom && <small>{visible ? t('metrics.shownState') : t('metrics.hiddenState')}</small>}
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              className="bl-gb-lcd-del"
+                              aria-label={t('metrics.deleteCustomModel')}
+                              title={t('metrics.deleteCustomModel')}
+                              onClick={() => handleDeleteCustom(item.provider, item.model)}>
+                              ×
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {mergedCatalog.providers.length > 0 && (
+                    <div className="bl-gb-lcd-tabs">
+                      {mergedCatalog.providers.map(p => (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          className={'bl-gb-lcd-tab' + (activeTabProv === p.slug ? ' bl-gb-lcd-tab-on' : '')}
+                          onClick={() => setFilterProv(p.slug)}>
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="bl-gb-lcd-list">
+                    {loadingModels && allTabModels.length === 0 ? (
+                      <div className="bl-gb-lcd-empty">{t('metrics.loadingModels')}</div>
+                    ) : allTabModels.length > 0 && visibleModels.length === 0 ? (
+                      <div className="bl-gb-lcd-empty">
+                        <div>{t('metrics.allHidden')}</div>
+                        <button type="button" onClick={() => setLcdMode('edit')}>{t('metrics.restoreHidden')}</button>
+                      </div>
+                    ) : visibleModels.length === 0 ? (
+                      <div className="bl-gb-lcd-empty">{mergedCatalog.providers.length > 0 ? t('metrics.noModels') : (selectedModel || t('metrics.noModels'))}</div>
+                    ) : visibleModels.map(item => {
+                      const key = modelKey(item.provider, item.model)
+                      const isActive = item.model === selectedModel && (!selectedProvider || item.provider === selectedProvider)
+                      const isCustom = customSet.has(key)
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          className={'bl-gb-lcd-row' + (isActive ? ' bl-gb-lcd-row-on' : '')}
+                          disabled={switchBusy || gateway !== 'open'}
+                          onClick={() => void switchModelAndEffort(item.model, item.provider)}>
+                          <span className="bl-gb-lcd-name" title={item.model}>
+                            <span>
+                              <span className={isActive && blinking ? 'bl-gb-blink' : undefined}>{isActive ? '▶ ' : '  '}</span>
+                              {item.model}
+                            </span>
+                            {isCustom && <span className="bl-gb-lcd-tag">{t('metrics.customTag')}</span>}
+                          </span>
+                          <small>{item.provLabel}</small>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
               )}
+              <div className="bl-gb-lcd-bar">
+                <button
+                  type="button"
+                  className="bl-gb-lcd-act"
+                  disabled={refreshingModels || gateway !== 'open'}
+                  onClick={() => void handleRefreshModels()}>
+                  <svg className={spinning ? 'bl-gb-lcd-spin' : undefined} width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.65M13.5 2.5v2.6h-2.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span>{t('metrics.refreshModels')}</span>
+                </button>
+                <button
+                  type="button"
+                  className={'bl-gb-lcd-act' + (lcdMode === 'add' ? ' bl-gb-lcd-act-on' : '')}
+                  disabled={mergedCatalog.providers.length === 0}
+                  onClick={handleToggleAddCustom}>
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                  </svg>
+                  <span>{t('metrics.addCustomModel')}</span>
+                </button>
+                <button
+                  type="button"
+                  className={'bl-gb-lcd-act' + (lcdMode === 'edit' ? ' bl-gb-lcd-act-on' : '')}
+                  disabled={mergedCatalog.providers.length === 0}
+                  onClick={() => { setPendingConfirm(null); setLcdMode(lcdMode === 'edit' ? 'normal' : 'edit') }}>
+                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M2.5 5h11M2.5 11h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    <circle cx="6" cy="5" r="1.7" fill="currentColor" />
+                    <circle cx="10.5" cy="11" r="1.7" fill="currentColor" />
+                  </svg>
+                  <span>{t('metrics.editModels')}</span>
+                </button>
+              </div>
             </div>
           </div>
 

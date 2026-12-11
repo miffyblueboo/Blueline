@@ -48,7 +48,7 @@ test('Portal chat styles restore the bubble, compact composer and proof cards wi
 
 test('inline diff cards and chat transcript render retro-manga cards, cobalt rail and straight blockquotes', () => {
   const css = chatStyle('comfortable', 'full')
-  assert.match(css, /\.composer-human-ai-pair-container \.group > \.wrap-anywhere > div:has\(\.group\\\/disclosure-row\)/)
+  assert.match(css, /\.composer-human-ai-pair-container :is\(\.group, \.self-start\) > div\.wrap-anywhere > div:has\(\.group\\\/disclosure-row\)/)
   assert.match(css, /> div\.grid > \.group\\\/tool-block::after/)
   assert.doesNotMatch(css, /\.composer-human-ai-pair-container > \.group > div > div:has/)
   assert.match(css, /\.composer-human-ai-pair-container \.group\\\/tool-block\.border,/)
@@ -125,7 +125,7 @@ test('image lightbox zoom toolbar sits 2px below the image instead of overlappin
 
 test('assistant reply header renders the cobalt underline via a pure class selector without adding [data- rules', () => {
   const css = chatStyle('comfortable', 'full')
-  assert.match(css, /\.composer-human-ai-pair-container \.group > \.wrap-anywhere::before\s*\{[^}]*linear-gradient\(var\(--theme-primary\),\s*var\(--theme-primary\)\)/)
+  assert.match(css, /\.composer-human-ai-pair-container :is\(\.group, \.self-start\) > div\.wrap-anywhere::before\s*\{[^}]*linear-gradient\(var\(--theme-primary\),\s*var\(--theme-primary\)\)/)
   assert.equal((css.match(/\[data-/g) ?? []).length, 6)
 })
 

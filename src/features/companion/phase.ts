@@ -38,9 +38,9 @@ const starSubMask = svgMask(
 // instead of :last-of-type so trailing status/tool divs never shadow .aui-md.
 const latestReplyMd =
   'div:has(> .composer-human-ai-pair-container):not(:has(~ div > .composer-human-ai-pair-container)) ' +
-  '.composer-human-ai-pair-container > .group:has(.aui-md):not(:has(~ .group .aui-md)) ' +
-  '.group:has(> .wrap-anywhere > .aui-md):not(:has(~ .group > .wrap-anywhere > .aui-md)) ' +
-  '> .wrap-anywhere > .aui-md:not(:has(~ .aui-md))'
+  '.composer-human-ai-pair-container > div:has(.aui-md):not(:has(~ div .aui-md)) ' +
+  ':is(.group, .self-start):has(> div.wrap-anywhere > .aui-md):not(:has(~ :is(.group, .self-start) > div.wrap-anywhere > .aui-md)) ' +
+  '> div.wrap-anywhere > .aui-md:not(:has(~ .aui-md))'
 
 const sharedPseudo = `
   ${latestReplyMd} {

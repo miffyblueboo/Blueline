@@ -2,7 +2,6 @@ export interface DraftNote {
   label: number
   text: string
   comment: string
-  block: string
 }
 
 /** Normalise selected transcript text without touching indentation inside lines. */
@@ -18,13 +17,6 @@ export function cleanQuote(raw: string): string {
   return kept.join('\n')
 }
 
-/** A fence longer than any backtick run in the quote, so quoted code cannot close it. */
-export function fenceFor(text: string) {
-  let longest = 2
-  for (const run of text.matchAll(/`{3,}/g)) longest = Math.max(longest, run[0].length)
-  return '`'.repeat(longest + 1)
-}
-
 /**
  * Slash commands go to Hermes, not the model. Same test as Hermes
  * (`isSlashCommandText`): leading `@kind:` reference lines are skipped, and `/Users/me/a.txt`
@@ -36,11 +28,32 @@ export function isCommand(text: string) {
   return /^\/[^\s/]*(?:\s|$)/.test(rest.trimStart())
 }
 
-export function noteBlock(note: Omit<DraftNote, 'block'>, commentLabel: (label: number) => string) {
-  const comment = note.comment.trim().replace(/[\r\n]+/g, ' ')
-  // Hermes expands references even inside fences. Keep quoted references as literal text.
-  const body = ((comment ? commentLabel(note.label) + comment : '') + '\n' + note.text)
-    .replace(/@(?=[a-z][a-z0-9_-]*:|(?:diff|staged)\b)/gi, '＠')
-  const fence = fenceFor(body)
-  return `${fence}quote blueline-note ${note.label}\n${body}\n${fence}`
+const escapeRefs = (text: string) => text.replace(/@(?=[a-z][a-z0-9_-]*:|(?:diff|staged)\b)/gi, '＠')
+// Three backticks open a fenced block in the user's message bubble.
+const tameFences = (text: string) => text.replace(/`{3,}/g, '``')
+
+export function noteBlock(
+  note: DraftNote,
+  commentLabel: (label: number) => string,
+  quoteLabel?: (label: number) => string,
+) {
+  const comment = tameFences(escapeRefs(note.comment.trim().replace(/[\r\n]+/g, ' ')))
+  const quoted = tameFences(escapeRefs(note.text))
+    .split('\n')
+    .map(line => (line ? '> ' + line : '>'))
+    .join('\n')
+  const header = comment
+    ? commentLabel(note.label) + comment
+    : (quoteLabel ? quoteLabel(note.label) : commentLabel(note.label).trimEnd())
+  return `${header}\n${quoted}`
+}
+
+/**
+ * Whether `sent` is the text last seen in the composer. The poll can lag the last keystrokes,
+ * so one may extend the other. An empty sighting proves nothing.
+ */
+export function sameSend(sent: string, seen: string | undefined) {
+  const a = sent.trim()
+  const b = seen?.trim() ?? ''
+  return Boolean(a && b) && (a.startsWith(b) || b.startsWith(a))
 }

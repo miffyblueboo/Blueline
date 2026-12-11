@@ -177,16 +177,16 @@ mask-size: 400% 100%;
 -webkit-mask-position: 100% 0;
 mask-position: 100% 0;
 }
-.composer-human-ai-pair-container .group > .wrap-anywhere > .aui-md {
+.composer-human-ai-pair-container :is(.group, .self-start) > div.wrap-anywhere > .aui-md {
 transition: padding-bottom 240ms ease;
 }
 `
 
 // Option C retro-manga chat transcript + Option B left cobalt timeline rail
 // + Option A straight-edged cobalt blockquote bar. All pure class selectors.
-// Note: Hermes wraps assistant messages in aui_response-group (.group) >
-// aui_assistant-message-root (.group) > aui_assistant-message-content (.wrap-anywhere).
-const msgContent = '.composer-human-ai-pair-container .group > .wrap-anywhere'
+// Note: Hermes wraps assistant messages in aui_response-group > aui_assistant-message-root
+// (.group on older Hermes, .self-start on newer Hermes) > aui_assistant-message-content (div.wrap-anywhere).
+const msgContent = '.composer-human-ai-pair-container :is(.group, .self-start) > div.wrap-anywhere'
 // CSS Selectors Level 4 forbids nested `:has()` inside `:has()`, so sibling
 // lookahead matches the direct step classes without an inner `:has()`.
 const nextStep = '+ .group\\/tool-block, + div.grid:not([aria-hidden="true"]), + div.text-\\(--ui-text-tertiary\\)'
